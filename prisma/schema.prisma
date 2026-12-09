@@ -12,21 +12,35 @@ datasource db {
   provider = "postgresql"
 }
 
+/// Gender enum for the user ,PREFER_NOT_TO_SAY is an answer; NULL means not answered.  
+enum Gender {
+  MALE
+  FEMALE
+  PREFER_NOT_TO_SAY
+
+  @@map("gender")
+}
+
 /// A person using the app. data-model.md: User
 model User {
-  id              String    @id @default(uuid()) @db.Uuid
-  fullName        String    @map("full_name") @db.VarChar(100)
+  id                    String    @id @default(uuid()) @db.Uuid
+  fullName              String    @map("full_name") @db.VarChar(100)
   /// Case-insensitive unique (citext). The 3–30 length is enforced by the DTO + a CHECK in the migration.
-  username        String    @unique @db.Citext
+  username              String    @unique @db.Citext
   /// Always stored trimmed and lowercased.
-  email           String    @unique @db.VarChar(254)
-  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  email                 String    @unique @db.VarChar(254)
+  emailVerifiedAt       DateTime? @map("email_verified_at") @db.Timestamptz(3)
   /// E.164. Postgres allows multiple NULLs under UNIQUE.
-  phone           String?   @unique @db.VarChar(16)
+  phone                 String?   @unique @db.VarChar(16)
+  dateOfBirth           DateTime? @map("date_of_birth") @db.Date
+  gender                Gender?
+  heightCm              Decimal?  @map("height_cm") @db.Decimal(4, 1)
+  weightKg              Decimal?  @map("weight_kg") @db.Decimal(4, 1)
   /// argon2id. Nullable at DB level for future social login; always set for email registration.
-  passwordHash    String?   @map("password_hash") @db.VarChar(255)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  passwordHash          String?   @map("password_hash") @db.VarChar(255)
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at") @db.Timestamptz(3)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions        AuthSession[]
   passwordResets  PasswordReset[]
