@@ -81,6 +81,11 @@ describe('UsersService', () => {
         emailVerifiedAt: null,
         phone: null,
         passwordHash: 'secret-hash',
+        dateOfBirth: null,
+        gender: null,
+        heightCm: null,
+        weightKg: null,
+        onboardingCompletedAt: null,
         createdAt: new Date('2026-11-25T10:00:00.000Z'),
         updatedAt: new Date('2026-11-25T10:00:00.000Z'),
       });
@@ -96,6 +101,11 @@ describe('UsersService', () => {
         isEmailVerified: false,
         phone: null,
         createdAt: '2026-11-25T10:00:00.000Z',
+        isOnboarded: false,
+        dateOfBirth: null,
+        gender: null,
+        heightCm: null,
+        weightKg: null,
       });
     });
 
