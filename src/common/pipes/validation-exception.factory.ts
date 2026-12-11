@@ -11,17 +11,39 @@ const CONSTRAINT_CODES: Readonly<Record<string, DetailCode>> = {
   matchesField: DetailCode.FIELD_CONFIRMATION_MISMATCH,
   minLength: DetailCode.FIELD_TOO_SHORT,
   maxLength: DetailCode.FIELD_TOO_LONG,
+  // 002 profile rules (research P8). `isCalendarDate` is left out on purpose: it falls back
+  // to FIELD_INVALID_FORMAT, which the contract reuses for a malformed date.
+  isNotNull: DetailCode.FIELD_NOT_CLEARABLE,
+  isNumber: DetailCode.FIELD_NOT_A_NUMBER,
+  min: DetailCode.FIELD_OUT_OF_RANGE,
+  max: DetailCode.FIELD_OUT_OF_RANGE,
+  maxDecimalPlaces: DetailCode.FIELD_TOO_MANY_DECIMALS,
+  isEnum: DetailCode.FIELD_INVALID_OPTION,
+  dateNotInFuture: DetailCode.FIELD_DATE_IN_FUTURE,
+  dateNotTooOld: DetailCode.FIELD_DATE_TOO_OLD,
 };
 
-/** When a field breaks several rules, report the most useful one. */
+/**
+ * When a field breaks several rules, report the most useful one: the earliest in this list.
+ * Every code in {@link CONSTRAINT_CODES} must appear here, because `indexOf` returns -1 for a
+ * missing code, which would sort it ahead of everything. Order: 002 contracts/error-codes.md
+ * "Priority", merged with 001's order without changing it.
+ */
 const PRIORITY: readonly DetailCode[] = [
+  DetailCode.FIELD_NOT_CLEARABLE,
   DetailCode.FIELD_REQUIRED,
   DetailCode.FIELD_NOT_ALLOWED,
   DetailCode.AUTH_PASSWORD_TOO_WEAK,
   DetailCode.FIELD_CONFIRMATION_MISMATCH,
+  DetailCode.FIELD_NOT_A_NUMBER,
+  DetailCode.FIELD_OUT_OF_RANGE,
+  DetailCode.FIELD_TOO_MANY_DECIMALS,
   DetailCode.FIELD_TOO_SHORT,
   DetailCode.FIELD_TOO_LONG,
   DetailCode.FIELD_INVALID_FORMAT,
+  DetailCode.FIELD_INVALID_OPTION,
+  DetailCode.FIELD_DATE_IN_FUTURE,
+  DetailCode.FIELD_DATE_TOO_OLD,
 ];
 
 const childPath = (parent: string, property: string): string => {
