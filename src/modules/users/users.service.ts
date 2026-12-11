@@ -3,7 +3,9 @@ import type { User } from '../../generated/prisma/client';
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { normalizeEmail } from '../../common/utils/normalize.util';
+import type { OnboardingDto } from './dto/onboarding.dto';
 import type { UserResponseDto } from './dto/user-response.dto';
+import { toProfileUpdate } from './profile-update.mapper';
 import { toUserResponse } from './user.mapper';
 import { identityTakenException } from './user-identity.errors';
 import { UsersRepository, type CreateUserData } from './users.repository';
@@ -58,6 +60,23 @@ export class UsersService {
    */
   async getMe(userId: string): Promise<UserResponseDto> {
     const user = await this.users.findById(userId);
+    if (!user) throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
+    return toUserResponse(user);
+  }
+
+  /**
+   * Finishes or skips onboarding (US2, FR-005 to FR-008): saves the fields that were sent and
+   * marks the member onboarded, atomically. `{}` is Skip and still marks them. Idempotent: the
+   * completion time is set by the first call only.
+   *
+   * @param userId - From the verified access token.
+   * @param dto - The validated body; absent fields stay unchanged, `null` clears.
+   * @returns The updated account, with `isOnboarded: true`.
+   * @throws AppException AUTH_TOKEN_INVALID when the account was deleted after the access
+   *   token was issued (research P11, same as {@link getMe}).
+   */
+  async completeOnboarding(userId: string, dto: OnboardingDto): Promise<UserResponseDto> {
+    const user = await this.users.completeOnboarding(userId, toProfileUpdate(dto));
     if (!user) throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
     return toUserResponse(user);
   }
