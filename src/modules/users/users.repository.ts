@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type User } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { ProfileUpdate } from './profile-update.mapper';
 import {
   IDENTITY_FIELDS,
   identityTakenException,
@@ -116,6 +117,31 @@ export class UsersRepository {
   /** Replaces the stored password hash (data-model.md User.passwordHash). */
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
     await this.prisma.user.update({ where: { id }, data: { passwordHash } });
+  }
+
+  /**
+   * Saves the profile fields and marks onboarding done, in one transaction (research P4,
+   * FR-006): both are saved or neither is.
+   *
+   * 1. Write the profile fields. 0 rows means the user is gone: return `null`.
+   * 2. Set `onboardingCompletedAt` only where it's still `null`. Under concurrent submits,
+   *    Postgres re-checks this `WHERE` after the first commit, so the time is set once.
+   * 3. Read the row back.
+   *
+   * An empty `update` (Skip) still runs step 1, which is how a missing user is detected.
+   *
+   * @returns The updated user, or `null` if it no longer exists.
+   */
+  completeOnboarding(id: string, update: ProfileUpdate): Promise<User | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({ where: { id }, data: update });
+      if (count === 0) return null;
+      await tx.user.updateMany({
+        where: { id, onboardingCompletedAt: null },
+        data: { onboardingCompletedAt: new Date() },
+      });
+      return tx.user.findUnique({ where: { id } });
+    });
   }
 
   /**

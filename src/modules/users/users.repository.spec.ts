@@ -28,7 +28,8 @@ describe('UsersRepository', () => {
     update: jest.fn(),
     deleteMany: jest.fn(),
   };
-  const repository = new UsersRepository({ user } as unknown as PrismaService);
+  const $transaction = jest.fn();
+  const repository = new UsersRepository({ user, $transaction } as unknown as PrismaService);
 
   beforeEach(() => jest.resetAllMocks());
 
@@ -151,6 +152,68 @@ describe('UsersRepository', () => {
       await expect(repository.deleteById('u1')).resolves.toBe(true);
       await expect(repository.deleteById('u1')).resolves.toBe(false);
       expect(user.deleteMany).toHaveBeenCalledWith({ where: { id: 'u1' } });
+    });
+  });
+
+  describe('completeOnboarding (research P4)', () => {
+    const update = { weightKg: 72.3, gender: null };
+    const stored = { id: 'u1', weightKg: 72.3 };
+
+    // The transaction runs the callback against the same mocked client, standing in for `tx`.
+    beforeEach(() => {
+      $transaction.mockImplementation((run: (tx: unknown) => Promise<unknown>) => run({ user }));
+    });
+
+    it('should save the fields, mark onboarding done once, then read back, in that order', async () => {
+      user.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 1 });
+      user.findUnique.mockResolvedValue(stored);
+
+      await expect(repository.completeOnboarding('u1', update)).resolves.toBe(stored);
+
+      expect($transaction).toHaveBeenCalledTimes(1);
+      expect(user.updateMany).toHaveBeenNthCalledWith(1, { where: { id: 'u1' }, data: update });
+      expect(user.updateMany).toHaveBeenNthCalledWith(2, {
+        where: { id: 'u1', onboardingCompletedAt: null },
+        data: { onboardingCompletedAt: expect.any(Date) },
+      });
+      expect(user.findUnique).toHaveBeenCalledWith({ where: { id: 'u1' } });
+      const order = [
+        ...user.updateMany.mock.invocationCallOrder,
+        ...user.findUnique.mock.invocationCallOrder,
+      ];
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+
+    it('should still succeed when already onboarded (step 2 matches 0 rows)', async () => {
+      user.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+      user.findUnique.mockResolvedValue(stored);
+
+      await expect(repository.completeOnboarding('u1', update)).resolves.toBe(stored);
+    });
+
+    it('should run step 1 even for a Skip ({}), to detect a missing user', async () => {
+      user.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 1 });
+      user.findUnique.mockResolvedValue(stored);
+
+      await repository.completeOnboarding('u1', {});
+
+      expect(user.updateMany).toHaveBeenNthCalledWith(1, { where: { id: 'u1' }, data: {} });
+    });
+
+    it('should return null and stop when the user is gone (count 0 in step 1)', async () => {
+      user.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(repository.completeOnboarding('gone', update)).resolves.toBeNull();
+      expect(user.updateMany).toHaveBeenCalledTimes(1);
+      expect(user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('should reject when step 2 fails, so the transaction rolls step 1 back (FR-006)', async () => {
+      const failure = new Error('connection lost');
+      user.updateMany.mockResolvedValueOnce({ count: 1 }).mockRejectedValueOnce(failure);
+
+      await expect(repository.completeOnboarding('u1', update)).rejects.toBe(failure);
+      expect(user.findUnique).not.toHaveBeenCalled();
     });
   });
 });
