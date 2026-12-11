@@ -62,6 +62,14 @@ export const ENDPOINTS: readonly EndpointSpec[] = [
   },
   { method: 'get', path: '/users/me', isPublic: false, throttle: 'default' },
   { method: 'delete', path: '/users/me', isPublic: false, throttle: 'auth', invalidBody: {} },
+  // 002 US2. `{}` is a valid body here (Skip), so the invalid one must break a rule.
+  {
+    method: 'post',
+    path: '/users/me/onboarding',
+    isPublic: false,
+    throttle: 'default',
+    invalidBody: { gender: 'x' },
+  },
 ];
 
 /** Operations deliberately outside {@link ENDPOINTS}. */
