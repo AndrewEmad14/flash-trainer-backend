@@ -8,7 +8,11 @@
  * page, constitution §III.1 non-API exemption).
  */
 export interface EndpointSpec {
-  method: 'get' | 'post' | 'put' | 'delete';
+  /**
+   * Lowercase on purpose: it's used both as the supertest call (`request(server)[method]`) and
+   * as the method key in the OpenAPI document (`patch /users/me/profile`).
+   */
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   /** Path after `/api/v1`, with `:param` placeholders. */
   path: string;
   isPublic: boolean;
