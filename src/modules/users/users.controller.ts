@@ -23,8 +23,11 @@ export class UsersController {
   @Get('me')
   @ApiOperation({
     summary: 'Get my account',
-    description: `Returns the signed-in user's own account. Call it when the app starts, for example to decide whether to show the "verify your email" banner (\`isEmailVerified\`).
+    description: `Returns the signed-in user's own account. Call it when the app starts: it answers both launch questions in one request.
 
+- **Where to send the member:** \`isOnboarded\` is \`false\` → show onboarding; \`true\` → go straight into the app. It becomes \`true\` once onboarding is **finished or skipped**, and it's stored on the account, so a new device (or a reinstall) sees the same answer.
+- **Banners:** \`isEmailVerified\` decides whether to show the "verify your email" banner.
+- Profile: \`dateOfBirth\` (\`YYYY-MM-DD\`), \`gender\`, \`heightCm\` and \`weightKg\` (JSON numbers) are \`null\` when not given. \`isOnboarded: true\` with an empty profile means the member skipped.
 - \`phone\` is \`null\` when not set. Every field is always present.
 - Never contains the password or any token.
 - Works for unverified accounts.
