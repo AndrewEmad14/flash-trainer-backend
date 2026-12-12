@@ -26,3 +26,12 @@ type AssertTrue<T extends true> = T;
  * values, which is the shape of Prisma's enum type. Exported only so it isn't flagged as unused.
  */
 export type GenderMatchesPrisma = AssertTrue<Equals<`${Gender}`, PrismaGender>>;
+
+/**
+ * Description of the shared `Gender` schema in OpenAPI. Pass it as `enumSchema` on every
+ * property that uses the enum: otherwise Swagger copies the first property's description
+ * (e.g. "…or null…") onto the enum itself, which can never be null.
+ */
+export const GENDER_ENUM_SCHEMA = {
+  description: "A member's gender. PREFER_NOT_TO_SAY is an answer, unlike a missing value.",
+} as const;

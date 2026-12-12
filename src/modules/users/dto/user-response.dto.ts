@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Gender } from '../gender.enum';
+import { Gender, GENDER_ENUM_SCHEMA } from '../gender.enum';
 import { PROFILE_LIMITS } from '../profile.constants';
 
 /** Public view of an account (contracts/auth-api.md "UserResponse"). Never contains secrets. */
@@ -57,6 +57,7 @@ export class UserResponseDto {
     example: Gender.MALE,
     enum: Gender,
     enumName: 'Gender',
+    enumSchema: GENDER_ENUM_SCHEMA,
     nullable: true,
   })
   gender: Gender | null;

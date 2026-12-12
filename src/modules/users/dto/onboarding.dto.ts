@@ -6,7 +6,7 @@ import {
   IsNotOlderThanYears,
 } from '../../../common/validators/calendar-date.validators';
 import { MaxDecimalPlaces } from '../../../common/validators/max-decimal-places.validator';
-import { Gender } from '../gender.enum';
+import { Gender, GENDER_ENUM_SCHEMA } from '../gender.enum';
 import { PROFILE_LIMITS } from '../profile.constants';
 
 const { heightCm, weightKg, measurementDecimalPlaces, dateOfBirthMaxAgeYears } = PROFILE_LIMITS;
@@ -39,6 +39,7 @@ export class OnboardingDto {
     description: 'One of the listed values, case-sensitive. null clears it.',
     enum: Gender,
     enumName: 'Gender',
+    enumSchema: GENDER_ENUM_SCHEMA,
     example: Gender.MALE,
     nullable: true,
   })
