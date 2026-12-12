@@ -15,6 +15,7 @@ import {
   PASSWORD_RULE_MESSAGE,
 } from '../../../common/validators/is-strong-password.validator';
 import { MatchesField } from '../../../common/validators/matches-field.validator';
+import { PROFILE_LIMITS } from '../../users/profile.constants';
 
 export const USERNAME_PATTERN = /^[A-Za-z0-9_.]+$/;
 export const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
@@ -27,12 +28,12 @@ export class RegisterDto {
     description: 'Display name. 1–100 characters; surrounding spaces are removed.',
     example: 'Ahmed Ali',
     minLength: 1,
-    maxLength: 100,
+    maxLength: PROFILE_LIMITS.fullNameMaxLength,
   })
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
-  @MaxLength(100)
+  @MaxLength(PROFILE_LIMITS.fullNameMaxLength)
   fullName: string;
 
   @ApiProperty({

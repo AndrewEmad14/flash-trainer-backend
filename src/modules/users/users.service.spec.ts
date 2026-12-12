@@ -1,5 +1,9 @@
 import { AppException } from '../../common/errors/app.exception';
 import { DetailCode, ErrorCode } from '../../common/errors/error-codes';
+import { plainToInstance } from 'class-transformer';
+import { Prisma, type User } from '../../generated/prisma/client';
+import { OnboardingDto } from './dto/onboarding.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import type { UsersRepository } from './users.repository';
 import { UsersService } from './users.service';
 
@@ -21,6 +25,8 @@ describe('UsersService', () => {
     markEmailVerified: jest.fn(),
     updatePasswordHash: jest.fn(),
     deleteById: jest.fn(),
+    completeOnboarding: jest.fn(),
+    updateProfile: jest.fn(),
   };
   const service = new UsersService(repository as unknown as UsersRepository);
 
@@ -81,6 +87,11 @@ describe('UsersService', () => {
         emailVerifiedAt: null,
         phone: null,
         passwordHash: 'secret-hash',
+        dateOfBirth: null,
+        gender: null,
+        heightCm: null,
+        weightKg: null,
+        onboardingCompletedAt: null,
         createdAt: new Date('2026-11-25T10:00:00.000Z'),
         updatedAt: new Date('2026-11-25T10:00:00.000Z'),
       });
@@ -96,6 +107,11 @@ describe('UsersService', () => {
         isEmailVerified: false,
         phone: null,
         createdAt: '2026-11-25T10:00:00.000Z',
+        isOnboarded: false,
+        dateOfBirth: null,
+        gender: null,
+        heightCm: null,
+        weightKg: null,
       });
     });
 
@@ -148,6 +164,133 @@ describe('UsersService', () => {
       repository.deleteById.mockResolvedValue(false);
 
       await expect(service.deleteUser('u1')).rejects.toMatchObject({
+        code: ErrorCode.AUTH_TOKEN_INVALID,
+      });
+    });
+  });
+
+  describe('completeOnboarding (002 US2)', () => {
+    const onboarded: User = {
+      id: 'u1',
+      fullName: 'Ahmed Ali',
+      username: 'Ahmed_A',
+      email: 'ahmed@mail.com',
+      emailVerifiedAt: null,
+      phone: null,
+      passwordHash: 'secret-hash',
+      dateOfBirth: new Date('2001-05-14T00:00:00.000Z'),
+      gender: 'MALE',
+      heightCm: new Prisma.Decimal('178.5'),
+      weightKg: null,
+      onboardingCompletedAt: new Date('2026-12-01T10:00:00.000Z'),
+      createdAt: new Date('2026-11-25T10:00:00.000Z'),
+      updatedAt: new Date('2026-12-01T10:00:00.000Z'),
+    };
+    const body = (input: object): OnboardingDto => plainToInstance(OnboardingDto, input);
+
+    it('should pass only the sent fields to the repository and return the mapped account', async () => {
+      repository.completeOnboarding.mockResolvedValue(onboarded);
+
+      const result = await service.completeOnboarding(
+        'u1',
+        body({ dateOfBirth: '2001-05-14', gender: 'MALE', heightCm: 178.5 }),
+      );
+
+      expect(repository.completeOnboarding).toHaveBeenCalledWith('u1', {
+        dateOfBirth: new Date('2001-05-14T00:00:00.000Z'),
+        gender: 'MALE',
+        heightCm: 178.5,
+      });
+      expect(result).toMatchObject({
+        id: 'u1',
+        isOnboarded: true,
+        dateOfBirth: '2001-05-14',
+        gender: 'MALE',
+        heightCm: 178.5,
+        weightKg: null,
+      });
+      expect(result).not.toHaveProperty('onboardingCompletedAt');
+    });
+
+    it('should still call the repository for a Skip ({}), so the member gets marked', async () => {
+      repository.completeOnboarding.mockResolvedValue(onboarded);
+
+      await service.completeOnboarding('u1', body({}));
+
+      expect(repository.completeOnboarding).toHaveBeenCalledWith('u1', {});
+    });
+
+    it('should throw AUTH_TOKEN_INVALID when the account no longer exists', async () => {
+      repository.completeOnboarding.mockResolvedValue(null);
+
+      await expect(service.completeOnboarding('gone', body({}))).rejects.toMatchObject({
+        code: ErrorCode.AUTH_TOKEN_INVALID,
+      });
+    });
+  });
+
+  describe('updateProfile (002 US3)', () => {
+    const stored: User = {
+      id: 'u1',
+      fullName: 'Ahmed A. Ali',
+      username: 'Ahmed_A',
+      email: 'ahmed@mail.com',
+      emailVerifiedAt: null,
+      phone: null,
+      passwordHash: 'secret-hash',
+      dateOfBirth: null,
+      gender: null,
+      heightCm: null,
+      weightKg: new Prisma.Decimal('70'),
+      onboardingCompletedAt: null,
+      createdAt: new Date('2026-11-25T10:00:00.000Z'),
+      updatedAt: new Date('2026-12-12T10:00:00.000Z'),
+    };
+    const body = (input: object): UpdateProfileDto => plainToInstance(UpdateProfileDto, input);
+
+    it('should write only the sent fields and return the mapped account', async () => {
+      repository.updateProfile.mockResolvedValue(stored);
+
+      const result = await service.updateProfile(
+        'u1',
+        body({ fullName: '  Ahmed A. Ali  ', weightKg: 70, heightCm: null }),
+      );
+
+      expect(repository.updateProfile).toHaveBeenCalledWith('u1', {
+        fullName: 'Ahmed A. Ali',
+        weightKg: 70,
+        heightCm: null,
+      });
+      expect(result).toMatchObject({ fullName: 'Ahmed A. Ali', weightKg: 70, isOnboarded: false });
+    });
+
+    it('should never pass onboardingCompletedAt to the repository', async () => {
+      repository.updateProfile.mockResolvedValue(stored);
+
+      await service.updateProfile('u1', body({ gender: 'MALE' }));
+
+      const [, update] = repository.updateProfile.mock.calls[0] as [string, object];
+      expect(update).not.toHaveProperty('onboardingCompletedAt');
+    });
+
+    it('should return the current account for {} without writing (research P12)', async () => {
+      repository.findById.mockResolvedValue(stored);
+
+      const result = await service.updateProfile('u1', body({}));
+
+      expect(repository.updateProfile).not.toHaveBeenCalled();
+      expect(repository.findById).toHaveBeenCalledWith('u1');
+      expect(result).toMatchObject({ id: 'u1', fullName: 'Ahmed A. Ali' });
+    });
+
+    it.each([
+      ['an edit', { weightKg: 70 }],
+      ['an empty edit', {}],
+    ])('should throw AUTH_TOKEN_INVALID for %s on a deleted account', async (_case, input) => {
+      repository.updateProfile.mockResolvedValue(null);
+      repository.findById.mockResolvedValue(null);
+
+      await expect(service.updateProfile('gone', body(input))).rejects.toMatchObject({
         code: ErrorCode.AUTH_TOKEN_INVALID,
       });
     });

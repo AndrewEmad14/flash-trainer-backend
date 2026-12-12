@@ -42,6 +42,20 @@ export enum DetailCode {
   FIELD_CONFIRMATION_MISMATCH = 'FIELD_CONFIRMATION_MISMATCH',
   /** The email's domain doesn't exist or can't receive mail (registration, R18). */
   FIELD_EMAIL_DOMAIN_INVALID = 'FIELD_EMAIL_DOMAIN_INVALID',
+  /** A field that can't be emptied was sent as `null`, e.g. `fullName` (002). */
+  FIELD_NOT_CLEARABLE = 'FIELD_NOT_CLEARABLE',
+  /** A number field got text, a boolean, `NaN` or another non-number (002). */
+  FIELD_NOT_A_NUMBER = 'FIELD_NOT_A_NUMBER',
+  /** A number is below the field's minimum or above its maximum (002). */
+  FIELD_OUT_OF_RANGE = 'FIELD_OUT_OF_RANGE',
+  /** A number has more decimal places than the field allows (002). */
+  FIELD_TOO_MANY_DECIMALS = 'FIELD_TOO_MANY_DECIMALS',
+  /** The value isn't one of the field's allowed options, e.g. `gender` (002). */
+  FIELD_INVALID_OPTION = 'FIELD_INVALID_OPTION',
+  /** A date is after today in UTC, e.g. `dateOfBirth` (002). */
+  FIELD_DATE_IN_FUTURE = 'FIELD_DATE_IN_FUTURE',
+  /** A date is further back than the field allows, e.g. `dateOfBirth` (002). */
+  FIELD_DATE_TOO_OLD = 'FIELD_DATE_TOO_OLD',
 }
 
 export interface ErrorDefinition {

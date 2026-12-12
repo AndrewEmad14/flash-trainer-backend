@@ -48,6 +48,12 @@ describe('POST /api/v1/auth/register (US1)', () => {
       isEmailVerified: false,
       phone: '+201001234567',
       createdAt: expect.any(String),
+      // 002: the shared UserResponse; a new account is not onboarded, with an empty profile.
+      isOnboarded: false,
+      dateOfBirth: null,
+      gender: null,
+      heightCm: null,
+      weightKg: null,
     });
     expect(data.user).not.toHaveProperty('passwordHash');
     expect(data.tokens).toEqual({

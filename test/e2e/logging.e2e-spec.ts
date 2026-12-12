@@ -77,4 +77,48 @@ describe('Log redaction (T120)', () => {
     expect(output.toLowerCase()).not.toContain('"authorization"');
     expect(output).toContain('token=[REDACTED]');
   });
+
+  it('should never log profile values, on success or on a validation error (002 FR-020)', async () => {
+    const server = app.getHttpServer();
+    const registered = await request(server).post('/api/v1/auth/register').send({
+      fullName: 'Profile Log Check',
+      username: 'profile_log',
+      email: 'profile.log@gmail.com',
+      password: PASSWORD,
+      passwordConfirmation: PASSWORD,
+    });
+    const { accessToken } = (registered.body as { data: { tokens: { accessToken: string } } }).data
+      .tokens;
+    const auth = { Authorization: `Bearer ${accessToken}` };
+    const from = lines.length;
+
+    const onboarded = await request(server)
+      .post('/api/v1/users/me/onboarding')
+      .set(auth)
+      .send({ dateOfBirth: '1999-09-09', gender: 'PREFER_NOT_TO_SAY', heightCm: 199.9 });
+    const edited = await request(server)
+      .patch('/api/v1/users/me/profile')
+      .set(auth)
+      .send({ weightKg: 123.4 });
+    const rejected = await request(server)
+      .patch('/api/v1/users/me/profile')
+      .set(auth)
+      .send({ heightCm: 271.95, dateOfBirth: '1988-08-31T00:00:00Z' });
+
+    // The requests really ran, so their log lines are in the captured output.
+    expect([onboarded.status, edited.status, rejected.status]).toEqual([200, 200, 400]);
+    const output = lines.slice(from).join('\n');
+    expect(output).toContain('/users/me/onboarding');
+    expect(output).toContain('/users/me/profile');
+    for (const value of [
+      '1999-09-09',
+      'PREFER_NOT_TO_SAY',
+      '199.9',
+      '123.4',
+      '271.95',
+      '1988-08-31',
+    ]) {
+      expect(output).not.toContain(value);
+    }
+  });
 });

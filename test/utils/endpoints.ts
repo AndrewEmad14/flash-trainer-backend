@@ -8,7 +8,11 @@
  * page, constitution §III.1 non-API exemption).
  */
 export interface EndpointSpec {
-  method: 'get' | 'post' | 'put' | 'delete';
+  /**
+   * Lowercase on purpose: it's used both as the supertest call (`request(server)[method]`) and
+   * as the method key in the OpenAPI document (`patch /users/me/profile`).
+   */
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   /** Path after `/api/v1`, with `:param` placeholders. */
   path: string;
   isPublic: boolean;
@@ -58,6 +62,22 @@ export const ENDPOINTS: readonly EndpointSpec[] = [
   },
   { method: 'get', path: '/users/me', isPublic: false, throttle: 'default' },
   { method: 'delete', path: '/users/me', isPublic: false, throttle: 'auth', invalidBody: {} },
+  // 002 US2. `{}` is a valid body here (Skip), so the invalid one must break a rule.
+  {
+    method: 'post',
+    path: '/users/me/onboarding',
+    isPublic: false,
+    throttle: 'default',
+    invalidBody: { gender: 'x' },
+  },
+  // 002 US3. `{}` is valid here too, so the invalid body uses the one field that can't be cleared.
+  {
+    method: 'patch',
+    path: '/users/me/profile',
+    isPublic: false,
+    throttle: 'default',
+    invalidBody: { fullName: null },
+  },
 ];
 
 /** Operations deliberately outside {@link ENDPOINTS}. */

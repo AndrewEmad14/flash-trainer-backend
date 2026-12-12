@@ -30,7 +30,7 @@ describe('GET /api/v1/users/me (US4)', () => {
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
 
-  it('should return every account field, with phone null when unset and no secrets', async () => {
+  it('should return every account field, not onboarded with empty profile, no secrets (002 US1-1, US1-4)', async () => {
     const { tokens, user, payload } = await registerAndLogin(app);
 
     const response = await me(tokens.accessToken);
@@ -44,11 +44,122 @@ describe('GET /api/v1/users/me (US4)', () => {
       isEmailVerified: false,
       phone: null,
       createdAt: user.createdAt,
+      isOnboarded: false,
+      dateOfBirth: null,
+      gender: null,
+      heightCm: null,
+      weightKg: null,
     });
     expect(Object.keys(data).sort()).toEqual(
-      ['createdAt', 'email', 'fullName', 'id', 'isEmailVerified', 'phone', 'username'].sort(),
+      [
+        'createdAt',
+        'dateOfBirth',
+        'email',
+        'fullName',
+        'gender',
+        'heightCm',
+        'id',
+        'isEmailVerified',
+        'isOnboarded',
+        'phone',
+        'username',
+        'weightKg',
+      ].sort(),
     );
     expect(JSON.stringify(response.body)).not.toMatch(/passwordHash|argon2/);
+  });
+
+  describe('profile and onboarding status (002 US1)', () => {
+    const PROFILE = {
+      onboardingCompletedAt: new Date('2026-12-01T10:00:00.000Z'),
+      dateOfBirth: new Date('2001-05-14T00:00:00.000Z'),
+      gender: 'MALE',
+      heightCm: 178.5,
+      weightKg: 72.3,
+    } as const;
+
+    it('should return isOnboarded true and the saved profile, measurements as JSON numbers (US1-2)', async () => {
+      const { tokens, user } = await registerAndLogin(app);
+      await prisma.user.update({ where: { id: user.id }, data: PROFILE });
+
+      const data = expectSuccessEnvelope(await me(tokens.accessToken)) as UserResponse;
+
+      expect(data).toMatchObject({
+        isOnboarded: true,
+        dateOfBirth: '2001-05-14',
+        gender: 'MALE',
+        heightCm: 178.5,
+        weightKg: 72.3,
+      });
+      expect(typeof data.heightCm).toBe('number');
+      expect(typeof data.weightKg).toBe('number');
+    });
+
+    it('should return isOnboarded true with an empty profile after a skip (US1-2)', async () => {
+      const { tokens, user } = await registerAndLogin(app);
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { onboardingCompletedAt: PROFILE.onboardingCompletedAt },
+      });
+
+      const data = expectSuccessEnvelope(await me(tokens.accessToken)) as UserResponse;
+
+      expect(data).toMatchObject({
+        isOnboarded: true,
+        dateOfBirth: null,
+        gender: null,
+        heightCm: null,
+        weightKg: null,
+      });
+    });
+
+    it('should never include onboardingCompletedAt (US1-5)', async () => {
+      const { tokens, user } = await registerAndLogin(app);
+      await prisma.user.update({ where: { id: user.id }, data: PROFILE });
+
+      const response = await me(tokens.accessToken);
+
+      expect(expectSuccessEnvelope(response)).not.toHaveProperty('onboardingCompletedAt');
+      expect(JSON.stringify(response.body)).not.toContain('onboardingCompletedAt');
+    });
+
+    it('should keep every 001 field unchanged once a profile is saved (SC-004)', async () => {
+      const { tokens, user } = await registerAndLogin(app, { phone: '+201001234567' });
+      const before = expectSuccessEnvelope(await me(tokens.accessToken)) as UserResponse;
+      await prisma.user.update({ where: { id: user.id }, data: PROFILE });
+
+      const after = expectSuccessEnvelope(await me(tokens.accessToken)) as UserResponse;
+
+      const accountFields = (u: UserResponse) => ({
+        id: u.id,
+        fullName: u.fullName,
+        username: u.username,
+        email: u.email,
+        isEmailVerified: u.isEmailVerified,
+        phone: u.phone,
+        createdAt: u.createdAt,
+      });
+      expect(accountFields(after)).toEqual(accountFields(before));
+    });
+
+    it('should show isOnboarded true on a second device (US1-3, SC-002)', async () => {
+      const { user, payload } = await registerAndLogin(app);
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { onboardingCompletedAt: PROFILE.onboardingCompletedAt },
+      });
+      const tablet = await login(app, {
+        identifier: payload.email,
+        password: payload.password,
+        deviceName: 'Test iPad',
+      });
+      const tabletToken = (tablet.body as { data: { tokens: { accessToken: string } } }).data.tokens
+        .accessToken;
+
+      const data = expectSuccessEnvelope(await me(tabletToken)) as UserResponse;
+
+      expect(data.isOnboarded).toBe(true);
+    });
   });
 
   it('should work for an unverified user (FR-022) and reflect verification once done', async () => {

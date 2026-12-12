@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-/** Fields that must never appear in logs (constitution Observability; tasks T032, T120). */
+/**
+ * Fields that must never appear in logs (constitution Observability; tasks T032, T120; 002
+ * FR-020). A `*.name` path matches that key one level inside any logged object, e.g.
+ * `logger.info({ dto })` → `dto.password`. It does not match a top-level key or one nested
+ * deeper (pino redaction syntax).
+ */
 export const REDACTED_PATHS: readonly string[] = [
   'req.headers.authorization',
   'req.headers.cookie',
@@ -12,6 +17,12 @@ export const REDACTED_PATHS: readonly string[] = [
   '*.accessToken',
   '*.token',
   '*.pushToken',
+  // 002 profile: personal data (research P10). The req serializer already never logs bodies;
+  // these stop a future `logger.info({ dto })` from leaking it.
+  '*.dateOfBirth',
+  '*.gender',
+  '*.heightCm',
+  '*.weightKg',
 ];
 
 const TOKEN_QUERY = /([?&](?:token|refreshToken)=)[^&#]*/gi;

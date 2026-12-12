@@ -8,5 +8,10 @@ allowBuilds:
 # Security overrides (CI job 9 "audit" fails on high/critical).
 # effect: @prisma/config@7.10.1 pins 3.20.0, affected by GHSA-7589-6fvf-x4pw (ReDoS, fixed in 3.22.1).
 # Remove once a Prisma release ships a patched effect.
+# cross-spawn: 7.0.6 (via argon2 > cross-env and prisma > @prisma/dev > foreground-child) is
+# affected by GHSA-ghv9-86vm-4v8m (critical), GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f
+# (high), all fixed by 7.1.1. Windows-only command injection; dev tooling, not the app.
+# Remove once cross-env and foreground-child depend on >= 7.1.1.
 overrides:
   effect: 3.22.5
+  cross-spawn: ^7.1.2

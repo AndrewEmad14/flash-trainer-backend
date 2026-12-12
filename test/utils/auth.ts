@@ -28,6 +28,13 @@ export interface UserResponse {
   isEmailVerified: boolean;
   phone: string | null;
   createdAt: string;
+  /** 002: true once onboarding was finished or skipped, on any device. */
+  isOnboarded: boolean;
+  /** 002: calendar date `YYYY-MM-DD`. */
+  dateOfBirth: string | null;
+  gender: 'MALE' | 'FEMALE' | 'PREFER_NOT_TO_SAY' | null;
+  heightCm: number | null;
+  weightKg: number | null;
 }
 
 export interface AuthResult {

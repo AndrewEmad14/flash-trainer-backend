@@ -1,4 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Gender, GENDER_ENUM_SCHEMA } from '../gender.enum';
+import { PROFILE_LIMITS } from '../profile.constants';
 
 /** Public view of an account (contracts/auth-api.md "UserResponse"). Never contains secrets. */
 export class UserResponseDto {
@@ -33,4 +35,50 @@ export class UserResponseDto {
     example: '2026-11-25T10:15:00.000Z',
   })
   createdAt: string;
+
+  @ApiProperty({
+    description:
+      'Whether the member has been through onboarding: true once they finished or skipped it, on any device. The app routes on this at launch.',
+    example: false,
+  })
+  isOnboarded: boolean;
+
+  @ApiProperty({
+    description: 'Date of birth as a calendar date (YYYY-MM-DD, no time or zone), or null.',
+    example: '2001-05-14',
+    format: 'date',
+    nullable: true,
+    type: String,
+  })
+  dateOfBirth: string | null;
+
+  @ApiProperty({
+    description: 'Gender, or null when not answered. PREFER_NOT_TO_SAY is an answer.',
+    example: Gender.MALE,
+    enum: Gender,
+    enumName: 'Gender',
+    enumSchema: GENDER_ENUM_SCHEMA,
+    nullable: true,
+  })
+  gender: Gender | null;
+
+  @ApiProperty({
+    description: 'Height in centimetres (at most 1 decimal place), or null.',
+    example: 178.5,
+    minimum: PROFILE_LIMITS.heightCm.min,
+    maximum: PROFILE_LIMITS.heightCm.max,
+    nullable: true,
+    type: Number,
+  })
+  heightCm: number | null;
+
+  @ApiProperty({
+    description: 'Weight in kilograms (at most 1 decimal place), or null.',
+    example: 72.3,
+    minimum: PROFILE_LIMITS.weightKg.min,
+    maximum: PROFILE_LIMITS.weightKg.max,
+    nullable: true,
+    type: Number,
+  })
+  weightKg: number | null;
 }
