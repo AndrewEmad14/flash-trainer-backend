@@ -4,6 +4,7 @@ import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { normalizeEmail } from '../../common/utils/normalize.util';
 import type { OnboardingDto } from './dto/onboarding.dto';
+import type { UpdateProfileDto } from './dto/update-profile.dto';
 import type { UserResponseDto } from './dto/user-response.dto';
 import { toProfileUpdate } from './profile-update.mapper';
 import { toUserResponse } from './user.mapper';
@@ -77,6 +78,28 @@ export class UsersService {
    */
   async completeOnboarding(userId: string, dto: OnboardingDto): Promise<UserResponseDto> {
     const user = await this.users.completeOnboarding(userId, toProfileUpdate(dto));
+    if (!user) throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
+    return toUserResponse(user);
+  }
+
+  /**
+   * Edits any subset of the profile (US3, FR-009 to FR-013). Absent fields stay unchanged,
+   * `null` clears (except `fullName`, which validation refuses to clear). Never changes the
+   * onboarding status.
+   *
+   * An empty edit (`{}`) writes nothing and returns the current account (research P12), so
+   * `updated_at` doesn't move for a request that changes nothing.
+   *
+   * @param userId - From the verified access token.
+   * @param dto - The validated body.
+   * @returns The account after the edit.
+   * @throws AppException AUTH_TOKEN_INVALID when the account was deleted after the access
+   *   token was issued (research P11).
+   */
+  async updateProfile(userId: string, dto: UpdateProfileDto): Promise<UserResponseDto> {
+    const update = toProfileUpdate(dto);
+    if (Object.keys(update).length === 0) return this.getMe(userId);
+    const user = await this.users.updateProfile(userId, update);
     if (!user) throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
     return toUserResponse(user);
   }
