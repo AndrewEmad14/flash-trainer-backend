@@ -5,21 +5,12 @@ import { expectErrorEnvelope, expectSuccessEnvelope } from '../utils/assertions'
 import { registerAndLogin, type UserResponse } from '../utils/auth';
 import { createTestApp, resetThrottling } from '../utils/create-test-app';
 import { truncateAll } from '../utils/db';
+import { INVALID_PROFILE_VALUES, utcDay } from '../utils/profile-cases';
 
 interface ErrorDetail {
   field: string;
   code: string;
 }
-
-/** A calendar date `days` days from today in UTC, as `YYYY-MM-DD`. Never goes stale. */
-const utcDay = (days = 0, years = 0): string => {
-  const now = new Date();
-  return new Date(
-    Date.UTC(now.getUTCFullYear() + years, now.getUTCMonth(), now.getUTCDate() + days),
-  )
-    .toISOString()
-    .slice(0, 10);
-};
 
 const FULL = { dateOfBirth: '2001-05-14', gender: 'MALE', heightCm: 178.5, weightKg: 72.3 };
 
@@ -211,18 +202,7 @@ describe('POST /api/v1/users/me/onboarding (002 US2)', () => {
       ]);
     });
 
-    it.each([
-      ['heightCm', '180', 'FIELD_NOT_A_NUMBER'],
-      ['weightKg', 180.25, 'FIELD_TOO_MANY_DECIMALS'],
-      ['heightCm', 300, 'FIELD_OUT_OF_RANGE'],
-      ['weightKg', 0, 'FIELD_OUT_OF_RANGE'],
-      ['heightCm', -5, 'FIELD_OUT_OF_RANGE'],
-      ['gender', 'male', 'FIELD_INVALID_OPTION'],
-      ['dateOfBirth', '2001-02-30', 'FIELD_INVALID_FORMAT'],
-      ['dateOfBirth', '2001-05-14T00:00:00.000Z', 'FIELD_INVALID_FORMAT'],
-      ['dateOfBirth', utcDay(1), 'FIELD_DATE_IN_FUTURE'],
-      ['dateOfBirth', utcDay(0, -121), 'FIELD_DATE_TOO_OLD'],
-    ])('should reject %s = %j with %s', async (field, value, code) => {
+    it.each(INVALID_PROFILE_VALUES)('should reject %s = %j with %s', async (field, value, code) => {
       const { tokens } = await registerAndLogin(app);
 
       const response = await submit(tokens.accessToken, { [field]: value });
