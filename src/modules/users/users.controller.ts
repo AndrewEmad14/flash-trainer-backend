@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelopeResponse } from '../../common/decorators/api-envelope-response.decorator';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
@@ -6,6 +6,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { AuthenticatedUser } from '../../common/http/authenticated-request';
 import { OnboardingDto } from './dto/onboarding.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UserResponseDto } from './dto/user-response.dto';
 import { UsersService } from './users.service';
 
@@ -78,5 +79,39 @@ export class UsersController {
     @Body() dto: OnboardingDto,
   ): Promise<UserResponseDto> {
     return this.users.completeOnboarding(user.userId, dto);
+  }
+
+  /**
+   * PATCH /api/v1/users/me/profile (002 US3, FR-009 to FR-013). The route takes no id, so it
+   * can only change the caller's own account (FR-019).
+   *
+   * @throws AppException VALIDATION_FAILED, AUTH_TOKEN_MISSING, AUTH_TOKEN_INVALID,
+   *   AUTH_TOKEN_EXPIRED.
+   */
+  @Patch('me/profile')
+  @ApiOperation({
+    summary: 'Edit my profile',
+    description: `Changes any subset of the profile and returns the whole account.
+
+- Every field is optional. **Absent** → unchanged. **\`null\`** → cleared.
+- \`fullName\` **can't be cleared**: \`null\` → \`FIELD_NOT_CLEARABLE\`. It's trimmed and must be 1–100 characters, as at registration.
+- An empty body \`{}\` changes nothing and returns the current account.
+- **Never changes \`isOnboarded\`**, in either direction: a member who isn't onboarded stays that way, and an onboarded member stays onboarded.
+- \`username\`, \`email\`, \`phone\` or any other field → \`FIELD_NOT_ALLOWED\`.
+- \`400 VALIDATION_FAILED\` lists every invalid field in \`details[]\`; nothing is saved.`,
+  })
+  @ApiEnvelopeResponse(UserResponseDto, { description: 'The updated account.' })
+  @ApiErrorResponses(
+    ErrorCode.VALIDATION_FAILED,
+    ErrorCode.AUTH_TOKEN_MISSING,
+    ErrorCode.AUTH_TOKEN_INVALID,
+    ErrorCode.AUTH_TOKEN_EXPIRED,
+    ErrorCode.RATE_LIMIT_EXCEEDED,
+  )
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateProfileDto,
+  ): Promise<UserResponseDto> {
+    return this.users.updateProfile(user.userId, dto);
   }
 }

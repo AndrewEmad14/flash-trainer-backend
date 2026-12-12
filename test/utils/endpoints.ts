@@ -70,6 +70,14 @@ export const ENDPOINTS: readonly EndpointSpec[] = [
     throttle: 'default',
     invalidBody: { gender: 'x' },
   },
+  // 002 US3. `{}` is valid here too, so the invalid body uses the one field that can't be cleared.
+  {
+    method: 'patch',
+    path: '/users/me/profile',
+    isPublic: false,
+    throttle: 'default',
+    invalidBody: { fullName: null },
+  },
 ];
 
 /** Operations deliberately outside {@link ENDPOINTS}. */

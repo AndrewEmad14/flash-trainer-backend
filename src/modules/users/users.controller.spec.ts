@@ -4,7 +4,7 @@ import { UsersController } from './users.controller';
 import type { UsersService } from './users.service';
 
 describe('UsersController', () => {
-  const users = { getMe: jest.fn(), completeOnboarding: jest.fn() };
+  const users = { getMe: jest.fn(), completeOnboarding: jest.fn(), updateProfile: jest.fn() };
   const controller = new UsersController(users as unknown as UsersService);
 
   describe('getMe', () => {
@@ -42,6 +42,31 @@ describe('UsersController', () => {
     it('should be protected (not marked public)', () => {
       expect(
         Reflect.getMetadata(IS_PUBLIC_KEY, UsersController.prototype.completeOnboarding),
+      ).toBeUndefined();
+    });
+  });
+
+  describe('updateProfile (002 US3)', () => {
+    it("should delegate to the service with the caller's own id and the body", async () => {
+      const account = { id: 'u1', fullName: 'Ahmed A. Ali' };
+      const dto = { fullName: 'Ahmed A. Ali', heightCm: null };
+      users.updateProfile.mockResolvedValue(account);
+
+      await expect(controller.updateProfile({ userId: 'u1', sessionId: 's1' }, dto)).resolves.toBe(
+        account,
+      );
+      expect(users.updateProfile).toHaveBeenCalledWith('u1', dto);
+    });
+
+    it('should answer the PATCH default, 200', () => {
+      expect(
+        Reflect.getMetadata(HTTP_CODE_METADATA, UsersController.prototype.updateProfile),
+      ).toBeUndefined();
+    });
+
+    it('should be protected (not marked public)', () => {
+      expect(
+        Reflect.getMetadata(IS_PUBLIC_KEY, UsersController.prototype.updateProfile),
       ).toBeUndefined();
     });
   });
