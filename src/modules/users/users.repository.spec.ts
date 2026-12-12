@@ -216,4 +216,37 @@ describe('UsersRepository', () => {
       expect(user.findUnique).not.toHaveBeenCalled();
     });
   });
+
+  describe('updateProfile (002 US3)', () => {
+    const update = { fullName: 'Ahmed A. Ali', heightCm: null };
+
+    it('should write only the given fields, then return the stored row', async () => {
+      const stored = { id: 'u1', fullName: 'Ahmed A. Ali', heightCm: null };
+      user.updateMany.mockResolvedValue({ count: 1 });
+      user.findUnique.mockResolvedValue(stored);
+
+      await expect(repository.updateProfile('u1', update)).resolves.toBe(stored);
+      expect(user.updateMany).toHaveBeenCalledWith({ where: { id: 'u1' }, data: update });
+      expect(user.findUnique).toHaveBeenCalledWith({ where: { id: 'u1' } });
+      expect(user.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        user.findUnique.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('should not use a transaction for a single write', async () => {
+      user.updateMany.mockResolvedValue({ count: 1 });
+      user.findUnique.mockResolvedValue({ id: 'u1' });
+
+      await repository.updateProfile('u1', update);
+
+      expect($transaction).not.toHaveBeenCalled();
+    });
+
+    it('should return null without reading when the user is gone', async () => {
+      user.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(repository.updateProfile('gone', update)).resolves.toBeNull();
+      expect(user.findUnique).not.toHaveBeenCalled();
+    });
+  });
 });

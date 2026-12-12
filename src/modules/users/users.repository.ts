@@ -145,6 +145,21 @@ export class UsersRepository {
   }
 
   /**
+   * Writes the given profile fields (002 US3, FR-009 to FR-013). Never touches
+   * `onboardingCompletedAt`: `ProfileUpdate` has no such key.
+   *
+   * One `updateMany` is already all-or-nothing, so no transaction is needed. `updateMany`
+   * (not `update`) returns a count instead of throwing when the user is gone.
+   *
+   * @returns The updated user, or `null` if it no longer exists.
+   */
+  async updateProfile(id: string, update: ProfileUpdate): Promise<User | null> {
+    const { count } = await this.prisma.user.updateMany({ where: { id }, data: update });
+    if (count === 0) return null;
+    return this.prisma.user.findUnique({ where: { id } });
+  }
+
+  /**
    * Permanently deletes a user. The database cascades to sessions, reset requests and email
    * dispatches (data-model.md AuthSession.userId, PasswordReset.userId, EmailDispatch.userId).
    *
