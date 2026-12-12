@@ -1,5 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { OnboardingDto } from './dto/onboarding.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { Gender } from './gender.enum';
 import { toProfileUpdate } from './profile-update.mapper';
 
@@ -42,5 +43,31 @@ describe('toProfileUpdate', () => {
     expect(() => toProfileUpdate(dto({ dateOfBirth: '2001-02-30' }))).toThrow(
       'dateOfBirth reached the mapper unvalidated',
     );
+  });
+
+  describe('fullName (profile edit, T030)', () => {
+    const edit = (body: object): UpdateProfileDto => plainToInstance(UpdateProfileDto, body);
+
+    it('should carry a sent, already-trimmed fullName', () => {
+      expect(toProfileUpdate(edit({ fullName: '  Ahmed A. Ali  ', weightKg: 70 }))).toEqual({
+        fullName: 'Ahmed A. Ali',
+        weightKg: 70,
+      });
+    });
+
+    it('should leave fullName out when it was not sent', () => {
+      const update = toProfileUpdate(edit({ heightCm: null }));
+
+      expect(update).toEqual({ heightCm: null });
+      expect(update).not.toHaveProperty('fullName');
+    });
+
+    it('should map {} to {} for the profile edit too', () => {
+      expect(toProfileUpdate(edit({}))).toEqual({});
+    });
+
+    it('should never produce fullName from an onboarding body', () => {
+      expect(toProfileUpdate(dto({ gender: 'MALE' }))).not.toHaveProperty('fullName');
+    });
   });
 });
