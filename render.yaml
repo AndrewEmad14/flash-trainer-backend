@@ -12,7 +12,9 @@ services:
     plan: free
     # Can't be changed after creation. Create the Neon project in the matching AWS region.
     region: frankfurt
-    branch: release/1.0
+    # TEMPORARY (003 T022): deploy this branch to prove the setup before merge.
+    # MUST be set back to release/1.0 before merging (T024).
+    branch: chore/dev-environment
     # Deploy a commit only once its CI checks pass, so a red build never reaches the server.
     autoDeployTrigger: checksPass
     # Free services have no pre-deploy step, so migrate and seed run in the build (research D5).
