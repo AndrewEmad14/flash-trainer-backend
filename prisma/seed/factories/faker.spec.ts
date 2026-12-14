@@ -1,6 +1,6 @@
 import { faker as globalFaker } from '@faker-js/faker';
 import { SEED_REFERENCE_DATE } from '../seed.constants';
-import { resetFaker, seedFaker } from './faker';
+import { fakeTokenHash, resetFaker, seedFaker } from './faker';
 
 /** A sample of values of each kind the factories draw: text, numbers, ids and dates. */
 const draw = () => ({
@@ -45,5 +45,17 @@ describe('seedFaker', () => {
     globalFaker.person.fullName();
 
     expect(draw()).toEqual(expected);
+  });
+
+  describe('fakeTokenHash', () => {
+    it('should look like a SHA-256 hex digest and differ every call', () => {
+      resetFaker();
+      const hashes = Array.from({ length: 100 }, fakeTokenHash);
+
+      for (const hash of hashes) {
+        expect(hash).toMatch(/^[0-9a-f]{64}$/);
+      }
+      expect(new Set(hashes).size).toBe(hashes.length);
+    });
   });
 });

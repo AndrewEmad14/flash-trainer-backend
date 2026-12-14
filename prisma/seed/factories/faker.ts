@@ -22,3 +22,13 @@ export function resetFaker(): void {
   seedFaker.seed(SEED_FAKER_SEED);
   seedFaker.setDefaultRefDate(SEED_REFERENCE_DATE);
 }
+
+/**
+ * A made-up token hash: 64 lowercase hex characters, the shape of the SHA-256 hex digests the
+ * API stores for refresh tokens and reset links. It is random, not the hash of a real token,
+ * so no token exists that matches it: seeded sessions and reset links can't be used, only
+ * seen (data-model.md "Other models").
+ */
+export function fakeTokenHash(): string {
+  return seedFaker.string.hexadecimal({ length: 64, casing: 'lower', prefix: '' });
+}
