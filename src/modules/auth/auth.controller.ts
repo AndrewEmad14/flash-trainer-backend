@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Put } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelopeResponse } from '../../common/decorators/api-envelope-response.decorator';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
 import { AuthThrottle } from '../../common/decorators/auth-throttle.decorator';
@@ -7,6 +7,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { AuthenticatedUser } from '../../common/http/authenticated-request';
+import { buildDevLoginExamples } from '../../dev/dev-accounts-docs';
 import { AuthService } from './auth.service';
 import { AuthTokensDto } from './dto/auth-tokens.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -76,6 +77,8 @@ export class AuthController {
 - After **5 failed attempts within 15 minutes**, sign-in is blocked for 15 minutes, even with the correct password. The response is \`AUTH_TOO_MANY_ATTEMPTS\` (429), with a \`Retry-After\` header in seconds for a countdown. Unknown identifiers are locked the same way.
 - Rate limited to 10 requests per minute per IP.`,
   })
+  // One example per dev account (003 FR-012); Swagger is never served in production.
+  @ApiBody({ type: LoginDto, examples: buildDevLoginExamples() })
   @ApiEnvelopeResponse(AuthResultDto, { description: 'Signed in.' })
   @ApiErrorResponses(
     ErrorCode.VALIDATION_FAILED,
