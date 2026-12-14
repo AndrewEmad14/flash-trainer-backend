@@ -22,6 +22,7 @@ describe('validateEnv', () => {
     expect(env.APP_DEEP_LINK_SCHEME).toBe('flashtrainer');
     expect(env.SWAGGER_ENABLED).toBe(false);
     expect(env.EMAIL_DNS_CHECK).toBe(true);
+    expect(env.TRUST_PROXY_HOPS).toBe(0);
   });
 
   it('should allow turning the email DNS check off', () => {
@@ -97,6 +98,16 @@ describe('validateEnv', () => {
   it('should reject an invalid deep link scheme', () => {
     expect(() => validateEnv({ ...validInput(), APP_DEEP_LINK_SCHEME: 'Flash Trainer' })).toThrow(
       /APP_DEEP_LINK_SCHEME/,
+    );
+  });
+
+  it('should accept a whole number of proxy hops from .env', () => {
+    expect(validateEnv({ ...validInput(), TRUST_PROXY_HOPS: '3' }).TRUST_PROXY_HOPS).toBe(3);
+  });
+
+  it.each(['-1', '1.5', 'abc'])('should reject TRUST_PROXY_HOPS=%s', (hops) => {
+    expect(() => validateEnv({ ...validInput(), TRUST_PROXY_HOPS: hops })).toThrow(
+      /TRUST_PROXY_HOPS/,
     );
   });
 });

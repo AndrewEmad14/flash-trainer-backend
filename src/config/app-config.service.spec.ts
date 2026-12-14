@@ -25,6 +25,7 @@ describe('AppConfigService', () => {
     expect(config.refreshTokenTtlDays).toBe(30);
     expect(config.swaggerEnabled).toBe(false);
     expect(config.emailDnsCheckEnabled).toBe(true);
+    expect(config.trustProxyHops).toBe(0);
     expect(config.jwt).toEqual({
       accessSecret: 'a'.repeat(40),
       accessTtlSeconds: 900,

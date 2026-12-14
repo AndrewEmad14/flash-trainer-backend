@@ -119,4 +119,9 @@ export class AppConfigService {
   get swaggerEnabled(): boolean {
     return this.get('SWAGGER_ENABLED');
   }
+
+  /** Number of reverse proxies to trust for the client IP; 0 trusts none (research D8). */
+  get trustProxyHops(): number {
+    return this.get('TRUST_PROXY_HOPS');
+  }
 }
