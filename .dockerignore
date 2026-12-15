@@ -1,0 +1,22 @@
+# Only what the Dockerfile copies should reach the build. Keeps secrets and junk out of the image
+# and keeps the build context small.
+.git
+.github
+.husky
+.env
+.env.*
+node_modules
+dist
+coverage
+openapi.json
+specs
+.specify
+.docs
+test
+docker
+docker-compose.yml
+scripts
+*.log
+.DS_Store
+.vscode
+.idea
