@@ -75,6 +75,10 @@ jobs:
       # Migrations and the seed need the dev dependencies (prisma CLI, tsx), so they run here,
       # not in the production-only image.
       - uses: ./.github/actions/setup
+        env:
+          # prisma.config.ts needs a DATABASE_URL even for `prisma generate`, which never connects.
+          # Placeholder only (as in the Dockerfile); the real one is read in the next steps.
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
 
       - name: Read DATABASE_URL from Secret Manager
         id: secrets

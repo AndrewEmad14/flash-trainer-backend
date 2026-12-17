@@ -96,7 +96,9 @@ describe('.github/workflows/deploy-dev.yml', () => {
   it('should take secrets only from Secret Manager, never as plain values', () => {
     expect(secrets.sort()).toEqual(['DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_EMAIL_SECRET']);
     expect(envVars.filter((name) => secrets.includes(name))).toEqual([]);
-    expect(workflow).not.toMatch(/postgres(ql)?:\/\//);
+    expect(workflow.replaceAll('postgresql://build:build@localhost:5432/build', '')).not.toMatch(
+      /postgres(ql)?:\/\//,
+    );
   });
 
   it('should run as a non-production dev server with Swagger on', () => {
@@ -124,6 +126,13 @@ describe('.github/workflows/deploy-dev.yml', () => {
 
     expect(steps).not.toContain(-1);
     expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+  });
+
+  it('should give the setup action a DATABASE_URL for prisma generate', () => {
+    // The setup action runs `prisma generate`, and prisma.config.ts refuses to load without one.
+    expect(workflow).toMatch(
+      /uses: \.\/\.github\/actions\/setup\n\s+env:\n(?:\s+#.*\n)*\s+DATABASE_URL: postgresql:\/\/build:build@localhost/,
+    );
   });
 
   it('should run the service as the runtime account, not the deploy account', () => {
