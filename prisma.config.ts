@@ -8,6 +8,10 @@ if (existsSync('.env')) {
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  migrations: { path: 'prisma/migrations' },
+  migrations: {
+    path: 'prisma/migrations',
+    // Run by `prisma db seed` (pnpm db:seed / db:reset). Prisma 7 never seeds on its own.
+    seed: 'tsx prisma/seed/index.ts',
+  },
   datasource: { url: env('DATABASE_URL') },
 });

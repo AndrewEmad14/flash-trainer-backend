@@ -23,6 +23,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset --force && prisma db seed",
     "openapi:generate": "pnpm build && node dist/openapi.js",
     "ci": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm build && pnpm test:cov",
     "prepare": "husky"
@@ -53,6 +55,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@faker-js/faker": "10.6.0",
     "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.16",
     "@nestjs/testing": "^12.6.0",
@@ -78,6 +81,7 @@
     "ts-loader": "^9.6.2",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0"
   },

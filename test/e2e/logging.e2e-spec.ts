@@ -121,4 +121,15 @@ describe('Log redaction (T120)', () => {
       expect(output).not.toContain(value);
     }
   });
+
+  it('should write JSON lines with the Cloud Logging severity (003 T030)', async () => {
+    lines.length = 0;
+    await request(app.getHttpServer()).get('/api/v1/health').expect(200);
+    await request(app.getHttpServer()).get('/api/v1/does-not-exist').expect(404);
+
+    const entries = lines.map((line) => JSON.parse(line) as { level: number; severity: string });
+
+    expect(entries).toContainEqual(expect.objectContaining({ level: 30, severity: 'INFO' }));
+    expect(entries).toContainEqual(expect.objectContaining({ level: 40, severity: 'WARNING' }));
+  });
 });

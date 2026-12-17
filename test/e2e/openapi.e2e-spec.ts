@@ -1,6 +1,8 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { ErrorCode } from '../../src/common/errors/error-codes';
+import { DEV_ACCOUNTS_HEADING, buildDevLoginExamples } from '../../src/dev/dev-accounts-docs';
+import { DEV_ACCOUNT_PASSWORD, DEV_ACCOUNTS } from '../../src/dev/dev-accounts';
 import { buildOpenApiDocument } from '../../src/swagger.setup';
 import { createTestApp } from '../utils/create-test-app';
 import { ENDPOINTS, toOpenApiPath } from '../utils/endpoints';
@@ -116,5 +118,37 @@ describe('OpenAPI document completeness (T119)', () => {
     );
 
     expect(problems).toEqual([]);
+  });
+
+  describe('dev accounts (003 FR-012)', () => {
+    interface RequestBody {
+      content: Record<string, { schema?: unknown; examples?: Record<string, unknown> }>;
+    }
+    const loginBody = (): RequestBody =>
+      (document.paths['/api/v1/auth/login']?.post?.requestBody ?? { content: {} }) as RequestBody;
+
+    it('should end the description with the dev-account cheat sheet', () => {
+      const description = document.info.description ?? '';
+      const section = description.slice(description.indexOf(DEV_ACCOUNTS_HEADING));
+
+      expect(description).toContain(DEV_ACCOUNTS_HEADING);
+      expect(section).toContain(`\`${DEV_ACCOUNT_PASSWORD}\``);
+      for (const account of DEV_ACCOUNTS) {
+        expect(section).toContain(`| ${account.email} | ${account.username} |`);
+      }
+    });
+
+    it('should offer one login example per dev account', () => {
+      const json = loginBody().content['application/json'];
+
+      expect(json?.examples).toEqual(buildDevLoginExamples());
+      expect(Object.keys(json?.examples ?? {})).toHaveLength(DEV_ACCOUNTS.length);
+    });
+
+    it('should keep the login body schema as LoginDto', () => {
+      expect(loginBody().content['application/json']?.schema).toEqual({
+        $ref: '#/components/schemas/LoginDto',
+      });
+    });
   });
 });

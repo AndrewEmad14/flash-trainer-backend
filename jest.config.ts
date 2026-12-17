@@ -7,6 +7,8 @@ import type { Config } from 'jest';
 const config: Config = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: 'src',
+  // prisma/ holds the seed (003); its specs sit next to the seed code, like everywhere else.
+  roots: ['<rootDir>', '<rootDir>/../prisma'],
   testRegex: '.*\\.spec\\.ts$',
   // Unit tests build classes directly with test doubles (no Nest DI), so decorator metadata
   // isn't needed. Without it, TypeScript stops generating `typeof X !== "undefined"` branches

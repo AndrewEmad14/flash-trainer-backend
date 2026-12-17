@@ -19,6 +19,7 @@ pnpm install
 cp .env.example .env              # then edit it (see "Configuration")
 docker compose up -d              # Postgres: dev DB + e2e test DB
 pnpm prisma:migrate               # apply migrations to the dev DB
+pnpm db:seed                      # dev accounts + sample data (prisma/seed/README.md)
 pnpm start:dev                    # http://localhost:3000 (watch mode)
 ```
 
@@ -37,6 +38,7 @@ pnpm start:dev                    # http://localhost:3000 (watch mode)
 | `pnpm run ci`                                  | Lint, format, typecheck, build, unit tests with coverage (same order as CI) |
 | `pnpm openapi:generate`                        | Build and write `openapi.json`                                              |
 | `pnpm prisma:migrate` · `pnpm prisma studio`   | Migrations · browse the DB                                                  |
+| `pnpm db:seed` / `pnpm db:reset`               | Seed (safe to rerun) / wipe, migrate and seed. See `prisma/seed/README.md`  |
 
 ## Configuration
 
@@ -52,6 +54,8 @@ boot on bad config). The important ones:
 | `MAIL_DRIVER`                           | `console` (log/capture) or `smtp` (real email)                      |
 | `EMAIL_DNS_CHECK`                       | Reject emails whose domain can't receive mail (off in tests)        |
 | `SWAGGER_ENABLED`                       | Must be `false` in production                                       |
+| `ALLOW_DEV_SEED`                        | `true` lets `pnpm db:seed` run. Never set in production             |
+| `TRUST_PROXY_HOPS`                      | Proxies in front of the app; `0` locally (see "Dev server")         |
 
 ### Sending real email with Gmail
 
@@ -89,6 +93,55 @@ adb shell am start -a android.intent.action.VIEW -d "flashtrainer://verify-email
 With `MAIL_DRIVER=console` in development, the full email (including the link) is printed in
 the `pnpm start:dev` terminal.
 
+## Dev server
+
+A **non-official** server for the Flutter app to talk to while developing: fake data, the
+public dev passwords from `prisma/seed/README.md`, emails logged instead of sent, Swagger on.
+Never put real data on it.
+
+> **Being moved to Google Cloud Run** (003, decided 2026-12-15). Hosting, deploys, costs and the
+> one-time setup will be documented here once it runs. The database is a free **Neon** Postgres
+> project in Frankfurt.
+
+- **URL:** _set after the first deploy_ · Swagger at `/docs` (dev accounts at the end of the
+  description and as examples on `POST /auth/login`).
+- Migrations and the seed run **once per deploy**, never when the server wakes up. Every deploy
+  restores the dev accounts (`prisma/seed/README.md`, "Running it again"); other data, like
+  accounts you registered, stays.
+
+### Measuring `TRUST_PROXY_HOPS`
+
+The host's proxies sit in front of the app, so the number of proxies to trust is set by
+experiment: a wrong value either makes every tester share one rate limit (too low) or lets
+anyone fake their IP (too high). For each candidate, starting at `1`: deploy with that
+`TRUST_PROXY_HOPS`, wait a minute, then:
+
+```bash
+URL=https://<service URL>/api/v1/auth/login
+# A. From your laptop: 11 failed sign-ins, each forging a different X-Forwarded-For.
+for i in $(seq 1 11); do
+  curl -s -o /dev/null -w "%{http_code} " -X POST "$URL" -H 'content-type: application/json' \
+    -H "X-Forwarded-For: 203.0.113.$i" \
+    -d "{\"identifier\":\"ghost$i@example.com\",\"password\":\"Wrong123\",\"deviceName\":\"hops\"}"
+done; echo
+# B. Right after, the same request once from a phone on mobile data (another network).
+```
+
+| A (11th request) | B   | Meaning                                                     |
+| ---------------- | --- | ----------------------------------------------------------- |
+| `429`            | 401 | ✅ Correct: forged values ignored, each network has a limit |
+| `401`            | —   | Too high: the forged value is being read. Lower it          |
+| `429`            | 429 | Too low: everyone shares one limit. Raise it                |
+
+Remeasure if the app moves to another host.
+
+### If the database is lost
+
+1. In Neon, create a new free project in Frankfurt (or reset the branch).
+2. Put its **direct** connection string (no `-pooler` in the host) in the server's
+   `DATABASE_URL` ([Neon: Prisma](https://neon.com/docs/guides/prisma)).
+3. Redeploy. The deploy migrates and seeds, so the dev accounts are back.
+
 ## API conventions
 
 - Base path `/api/v1`. Every JSON response uses one envelope:
@@ -107,11 +160,12 @@ src/
 ├── config/      # env validation + typed AppConfigService
 ├── prisma/      # PrismaService (Prisma 7 + pg adapter)
 ├── health/      # GET /api/v1/health
+├── dev/         # dev-account constants + Swagger cheat sheet (non-production only)
 └── modules/
     ├── auth/    # see src/modules/auth/README.md
     ├── users/   # see src/modules/users/README.md
     └── mail/    # see src/modules/mail/README.md
-prisma/          # schema + migrations
+prisma/          # schema + migrations + seed (prisma/seed/README.md)
 test/            # e2e suites + helpers
 ```
 
@@ -124,7 +178,8 @@ test/            # e2e suites + helpers
 - Commits follow Conventional Commits; the pre-commit hook runs lint, Prettier and a
   TruffleHog scan of staged files.
 - CI (GitHub Actions) runs 9 blocking jobs: secret scan, install, lint/format, typecheck,
-  build, unit + coverage, e2e (real Postgres), boot + OpenAPI check, dependency audit.
+  build, unit + coverage, e2e (real Postgres), boot + OpenAPI check (migrate, seed twice,
+  start, health: the same steps as a dev-server deploy), dependency audit.
 
 > Note: `specs/` and `.specify/` are currently git-ignored, so the spec and constitution exist
 > only locally until that changes.

@@ -26,5 +26,5 @@
     "forceConsistentCasingInFileNames": true,
     "strictPropertyInitialization": false
   },
-  "include": ["src", "test", "scripts", "prisma.config.ts", "jest.config.ts"]
+  "include": ["src", "test", "scripts", "prisma", "prisma.config.ts", "jest.config.ts"]
 }

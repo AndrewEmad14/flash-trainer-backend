@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import { ERROR_CATALOG, ErrorCode } from './common/errors/error-codes';
 import { AppConfigService } from './config/app-config.service';
+import { buildDevAccountsMarkdown } from './dev/dev-accounts-docs';
 
 const DESCRIPTION = `REST API for the Flash Trainer mobile app.
 
@@ -23,7 +24,9 @@ export function errorCatalogMarkdown(): string {
 }
 
 /**
- * Builds the OpenAPI document from the controllers' decorators.
+ * Builds the OpenAPI document from the controllers' decorators. The description ends with the
+ * dev-account cheat sheet (003 FR-012): the document is only served when Swagger is enabled,
+ * which `validateEnv` forbids in production.
  *
  * @param app - The Nest application.
  * @returns The OpenAPI 3 document.
@@ -31,7 +34,7 @@ export function errorCatalogMarkdown(): string {
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('Flash Trainer API')
-    .setDescription(`${DESCRIPTION}\n\n${errorCatalogMarkdown()}`)
+    .setDescription(`${DESCRIPTION}\n\n${errorCatalogMarkdown()}\n\n${buildDevAccountsMarkdown()}`)
     .setVersion('1.0')
     .addBearerAuth()
     .build();

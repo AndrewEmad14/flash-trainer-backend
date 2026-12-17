@@ -3,6 +3,9 @@ allowBuilds:
   '@prisma/engines': true
   '@scarf/scarf': false
   argon2: true
+  # tsx's esbuild ships its binary as a platform optional dependency; its postinstall only
+  # re-checks that binary, so it isn't needed.
+  esbuild: false
   prisma: true
 
 # Security overrides (CI job 9 "audit" fails on high/critical).

@@ -139,6 +139,16 @@ export class EnvironmentVariables {
   @Transform(toBool)
   @IsBoolean()
   EMAIL_DNS_CHECK = true;
+
+  /**
+   * How many reverse proxies sit in front of the app (research D8). Express then reads the client
+   * IP from that many `X-Forwarded-For` entries, counted from the right, so rate limits key on the
+   * real client. `0` (the default) trusts no proxy and ignores the header.
+   */
+  @Transform(toInt)
+  @IsInt()
+  @Min(0)
+  TRUST_PROXY_HOPS = 0;
 }
 
 /**
