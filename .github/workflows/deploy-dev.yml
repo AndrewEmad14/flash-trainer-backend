@@ -1,0 +1,123 @@
+# Deploys the NON-OFFICIAL dev server (003 US2) to Google Cloud Run: fake data, public dev
+# passwords, emails logged instead of sent. Never put real data on it.
+#
+# When: after CI succeeds on a push to release/1.0, or by hand (Actions → Deploy dev server →
+# Run workflow). Google only accepts this workflow file, from this repository, on the branches
+# allowed in the Workload Identity Federation condition (tasks.md T032), so forks, pull requests
+# and other workflows can't deploy. No key or secret value is stored in GitHub.
+#
+# Order matters: build the image first (a broken build never touches the database), then migrate
+# and seed Neon once, then switch Cloud Run to the new image. If a step fails, the previous
+# version keeps serving.
+name: Deploy dev server
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [release/1.0]
+  workflow_dispatch:
+
+# One deploy at a time, and never cancel one halfway through a migration.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # lets the job ask GitHub for the OIDC token that Google checks
+
+env:
+  PROJECT_ID: flash-trainer-dev
+  PROJECT_NUMBER: '94318044261'
+  REGION: europe-west1
+  SERVICE: flash-trainer-dev-api
+  IMAGE_REPO: europe-west1-docker.pkg.dev/flash-trainer-dev/flash-trainer/api
+  WIF_PROVIDER: projects/94318044261/locations/global/workloadIdentityPools/github/providers/flash-trainer-backend
+  DEPLOY_SA: flash-trainer-deploy@flash-trainer-dev.iam.gserviceaccount.com
+  RUNTIME_SA: flash-trainer-run@flash-trainer-dev.iam.gserviceaccount.com
+
+jobs:
+  deploy:
+    # workflow_run also fires for CI runs on pull requests, including ones from forks. Only a
+    # successful CI run for a push to release/1.0 in this repository may deploy.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'release/1.0' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Deploy exactly the commit CI tested (workflow_run), or the dispatched branch.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Google login (Workload Identity Federation, no key)
+        uses: google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3.0.1
+
+      - name: Build and push the image
+        run: |
+          IMAGE="$IMAGE_REPO:$(git rev-parse HEAD)"
+          gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      # Migrations and the seed need the dev dependencies (prisma CLI, tsx), so they run here,
+      # not in the production-only image.
+      - uses: ./.github/actions/setup
+
+      - name: Read DATABASE_URL from Secret Manager
+        id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@v3.0.0
+        with:
+          secrets: |-
+            database_url:${{ env.PROJECT_ID }}/DATABASE_URL
+
+      - name: Migrate and seed the dev database (Neon)
+        env:
+          DATABASE_URL: ${{ steps.secrets.outputs.database_url }}
+          ALLOW_DEV_SEED: 'true'
+        run: |
+          # The repo is public, so its Actions logs are too: hide the database host Prisma prints.
+          echo "::add-mask::$(node -e 'console.log(new URL(process.env.DATABASE_URL).hostname)')"
+          pnpm prisma:deploy
+          pnpm db:seed
+
+      - name: Deploy to Cloud Run
+        run: |
+          URL="https://$SERVICE-$PROJECT_NUMBER.$REGION.run.app"
+          gcloud run deploy "$SERVICE" \
+            --image="$IMAGE" \
+            --region="$REGION" \
+            --service-account="$RUNTIME_SA" \
+            --min-instances=0 \
+            --max-instances=1 \
+            --cpu=1 \
+            --memory=512Mi \
+            --cpu-throttling \
+            --set-env-vars="NODE_ENV=development,SWAGGER_ENABLED=true,MAIL_DRIVER=console,EMAIL_DNS_CHECK=true,TRUST_PROXY_HOPS=0,LOG_LEVEL=info,APP_LINK_BASE_URL=$URL/api/v1/links,APP_DEEP_LINK_SCHEME=flashtrainer,CORS_ORIGINS=$URL" \
+            --set-secrets="DATABASE_URL=DATABASE_URL:latest,JWT_ACCESS_SECRET=JWT_ACCESS_SECRET:latest,JWT_EMAIL_SECRET=JWT_EMAIL_SECRET:latest" \
+            --quiet
+          echo "URL=$URL" >> "$GITHUB_ENV"
+
+      - name: Health check
+        run: |
+          # A sleeping service takes a few seconds to wake.
+          code=$(curl -s --max-time 60 -o /dev/null -w '%{http_code}' "$URL/api/v1/health")
+          if [ "$code" = "403" ]; then
+            echo "::notice::Deployed, but the service isn't public yet (made public by hand in T034)."
+          elif [ "$code" != "200" ]; then
+            echo "::error::Health check returned $code"; exit 1
+          fi
+          echo "### Dev server deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL/docs (image \`$IMAGE\`)" >> "$GITHUB_STEP_SUMMARY"
