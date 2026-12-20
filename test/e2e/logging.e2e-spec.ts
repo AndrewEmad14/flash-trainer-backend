@@ -132,4 +132,14 @@ describe('Log redaction (T120)', () => {
     expect(entries).toContainEqual(expect.objectContaining({ level: 30, severity: 'INFO' }));
     expect(entries).toContainEqual(expect.objectContaining({ level: 40, severity: 'WARNING' }));
   });
+
+  it('should write the log text under `message`, the field Cloud Logging shows (003 T038)', async () => {
+    lines.length = 0;
+    await request(app.getHttpServer()).get('/api/v1/health').expect(200);
+
+    const entries = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+
+    expect(entries).toContainEqual(expect.objectContaining({ message: 'request completed' }));
+    expect(entries.filter((entry) => 'msg' in entry)).toEqual([]);
+  });
 });

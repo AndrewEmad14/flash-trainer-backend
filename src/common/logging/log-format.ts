@@ -48,3 +48,11 @@ export function levelWithSeverity(
 ): { level: number; severity: string } {
   return { level, severity: CLOUD_SEVERITY[label] ?? 'DEFAULT' };
 }
+
+/**
+ * pino `messageKey` for JSON output. pino writes a line's text under `msg` by default, but Cloud
+ * Logging takes a JSON line's text from `message`: with `msg`, the Logs Explorer summary is empty
+ * and `gcloud run services logs read` prints no text (found in 003 T038).
+ * https://cloud.google.com/logging/docs/structured-logging
+ */
+export const CLOUD_MESSAGE_KEY = 'message';

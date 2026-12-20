@@ -10,3 +10,4 @@ openapi.json
 .claude
 .docs
 specs
+ops/billing-kill-switch/package-lock.json
