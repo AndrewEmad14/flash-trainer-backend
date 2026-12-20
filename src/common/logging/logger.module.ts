@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { LoggerModule as PinoLoggerModule } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
 import { AppConfigService } from '../../config/app-config.service';
-import { levelWithSeverity, usePrettyLogs } from './log-format';
+import { CLOUD_MESSAGE_KEY, levelWithSeverity, usePrettyLogs } from './log-format';
 import { redactUrl, REDACTED_PATHS, resolveRequestId } from './redaction';
 
 /**
@@ -47,6 +47,8 @@ export const LOG_DESTINATION = Symbol('LOG_DESTINATION');
           },
           transport: pretty ? { target: 'pino-pretty', options: { singleLine: true } } : undefined,
           formatters: pretty ? undefined : { level: levelWithSeverity },
+          // Spread, not `messageKey: undefined`: pino would take undefined over its default.
+          ...(pretty ? {} : { messageKey: CLOUD_MESSAGE_KEY }),
         };
         return { pinoHttp: destination ? [options, destination] : options };
       },
