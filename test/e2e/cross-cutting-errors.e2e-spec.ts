@@ -163,11 +163,14 @@ describe('GET /health with the database down (T137)', () => {
   let app: NestExpressApplication;
 
   beforeAll(async () => {
+    // Same shape as terminus: pingCheck returns an attempt; the controller chains withTimeout().
     const failingPing = {
-      pingCheck: (key: string) =>
-        Promise.resolve({
-          [key]: { status: 'down', message: 'connect ECONNREFUSED db-internal:5432' },
-        }),
+      pingCheck: (key: string) => ({
+        withTimeout: () =>
+          Promise.resolve({
+            [key]: { status: 'down', message: 'connect ECONNREFUSED db-internal:5432' },
+          }),
+      }),
     };
     app = await createTestApp({
       providers: [{ provide: PrismaHealthIndicator, useValue: failingPing }],

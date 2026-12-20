@@ -12,6 +12,7 @@ import { Public } from '../common/decorators/public.decorator';
 import { ErrorCode } from '../common/errors/error-codes';
 import { PrismaService } from '../prisma/prisma.service';
 import { HealthResponseDto } from './dto/health-response.dto';
+import { HEALTH_DB_PING_TIMEOUT_MS } from './health.constants';
 
 /** Liveness/readiness probe used by CI job 8 and deployments (constitution Observability). */
 @ApiTags('Health')
@@ -41,6 +42,9 @@ export class HealthController {
   @ApiEnvelopeResponse(HealthResponseDto)
   @ApiErrorResponses(ErrorCode.SERVICE_UNAVAILABLE, ErrorCode.RATE_LIMIT_EXCEEDED)
   check(): Promise<HealthCheckResult> {
-    return this.health.check([() => this.prismaHealth.pingCheck('database', this.prisma)]);
+    return this.health.check([
+      () =>
+        this.prismaHealth.pingCheck('database', this.prisma).withTimeout(HEALTH_DB_PING_TIMEOUT_MS),
+    ]);
   }
 }
