@@ -16,29 +16,32 @@ verification, password reset/change, push-token storage and account deletion.
 
 ```bash
 pnpm install
-cp .env.example .env              # then edit it (see "Configuration")
+cp .env.example .env              # then edit it (see "Configuration"); sets ALLOW_DEV_SEED=true
 docker compose up -d              # Postgres: dev DB + e2e test DB
 pnpm prisma:migrate               # apply migrations to the dev DB
-pnpm db:seed                      # dev accounts + sample data (prisma/seed/README.md)
+pnpm db:seed                      # dev accounts + sample data (migrate never seeds)
 pnpm start:dev                    # http://localhost:3000 (watch mode)
 ```
 
 - Health: <http://localhost:3000/api/v1/health>
 - Swagger: <http://localhost:3000/docs> (`SWAGGER_ENABLED=true`; never in production)
+- Dev accounts (shared password, one per app state) and what the seed creates:
+  [`prisma/seed/README.md`](prisma/seed/README.md). They're also listed in Swagger.
 
 ## Scripts
 
-| Command                                        | What it does                                                                |
-| ---------------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm start:dev`                               | API in watch mode                                                           |
-| `pnpm build` / `pnpm start:prod`               | Compile to `dist/` / run the build                                          |
-| `pnpm lint` · `pnpm format` · `pnpm typecheck` | ESLint · Prettier · TypeScript                                              |
-| `pnpm test` / `pnpm test:cov`                  | Unit tests (gate: 90% lines, 85% branches)                                  |
-| `pnpm test:e2e`                                | End-to-end tests against the test DB (`TEST_DATABASE_URL`)                  |
-| `pnpm run ci`                                  | Lint, format, typecheck, build, unit tests with coverage (same order as CI) |
-| `pnpm openapi:generate`                        | Build and write `openapi.json`                                              |
-| `pnpm prisma:migrate` · `pnpm prisma studio`   | Migrations · browse the DB                                                  |
-| `pnpm db:seed` / `pnpm db:reset`               | Seed (safe to rerun) / wipe, migrate and seed. See `prisma/seed/README.md`  |
+| Command                                        | What it does                                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `pnpm start:dev`                               | API in watch mode                                                                           |
+| `pnpm build` / `pnpm start:prod`               | Compile to `dist/` / run the build                                                          |
+| `pnpm lint` · `pnpm format` · `pnpm typecheck` | ESLint · Prettier · TypeScript                                                              |
+| `pnpm test` / `pnpm test:cov`                  | Unit tests (gate: 90% lines, 85% branches)                                                  |
+| `pnpm test:e2e`                                | End-to-end tests against the test DB (`TEST_DATABASE_URL`)                                  |
+| `pnpm run ci`                                  | Lint, format, typecheck, build, unit tests with coverage, kill-switch tests                 |
+| `pnpm test:ops`                                | Billing kill switch tests (`ops/billing-kill-switch`, `node --test`)                        |
+| `pnpm openapi:generate`                        | Build and write `openapi.json`                                                              |
+| `pnpm prisma:migrate` · `pnpm prisma studio`   | Migrations · browse the DB                                                                  |
+| `pnpm db:seed` / `pnpm db:reset`               | Seed (safe to rerun) / wipe, migrate and seed. See [the seed README](prisma/seed/README.md) |
 
 ## Configuration
 
@@ -105,6 +108,8 @@ Never put real data on it.
   at the end of the description and as examples on `POST /auth/login`).
 - **Sleeps when idle** (0 instances). The first request after a quiet spell wakes it in a few
   seconds; the Neon database also sleeps and wakes in about a second. Data survives both.
+  While both wake, the very first call can get a **503** (the health check's database test
+  timed out once in testing); retry it.
 - **Hosting:** Google Cloud Run (project `flash-trainer-dev`, region `europe-west1`, Belgium)
   and a free Neon Postgres project in Frankfurt (`aws-eu-central-1`). Neon has no Google Cloud
   region, so the two can't share one; the database round trip is about 13 ms.
@@ -246,6 +251,17 @@ neon connection-string production --project-id <neon project> --database-name ne
   | gcloud secrets versions add DATABASE_URL --data-file=-
 ```
 
+**If the Neon password leaks**, reset it first (the new one is generated by Neon and never
+shown; `neon connection-string` fetches it), then add the version above and deploy at once:
+until then the server can't open new database connections.
+
+```bash
+neon roles reset-password neondb_owner --project-id <neon project> --branch production > /dev/null
+```
+
+Run these in a plain terminal: in zsh a leading `!` (as in Claude Code's prompt) negates the
+first command, so `! date && neon … | gcloud …` silently skips everything after `date`.
+
 **Deploy from a new release branch** (e.g. `release/2.0`): change `branches:` and the
 `head_branch` check in `deploy-dev.yml`, and the branch in Google's login condition:
 
@@ -296,6 +312,16 @@ Then put the value that passes in `deploy-dev.yml` (the next deploy would overwr
    above; [Neon: Prisma](https://neon.com/docs/guides/prisma)).
 3. Run the deploy (Actions → Deploy dev server → Run workflow). It migrates and seeds, so the
    dev accounts are back.
+4. Destroy the old `DATABASE_URL` versions.
+
+Rehearsed on 2026-12-20 (003 T038) with an empty `drill` database in the same Neon project:
+the deploy rebuilt every table and the dev accounts in about 2 minutes (target: 15). The
+server reads `DATABASE_URL:latest` each time an instance starts, so a new version is used by
+the next instance even before the deploy: add it and deploy straight away.
+
+To find a log line: `gcloud run services logs read flash-trainer-dev-api --region=europe-west1`
+prints each line's `message`; for a search, use
+`gcloud logging read 'resource.type="cloud_run_revision" AND jsonPayload.message:"<text>"'`.
 
 ## API conventions
 
