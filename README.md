@@ -16,29 +16,32 @@ verification, password reset/change, push-token storage and account deletion.
 
 ```bash
 pnpm install
-cp .env.example .env              # then edit it (see "Configuration")
+cp .env.example .env              # then edit it (see "Configuration"); sets ALLOW_DEV_SEED=true
 docker compose up -d              # Postgres: dev DB + e2e test DB
 pnpm prisma:migrate               # apply migrations to the dev DB
-pnpm db:seed                      # dev accounts + sample data (prisma/seed/README.md)
+pnpm db:seed                      # dev accounts + sample data (migrate never seeds)
 pnpm start:dev                    # http://localhost:3000 (watch mode)
 ```
 
 - Health: <http://localhost:3000/api/v1/health>
 - Swagger: <http://localhost:3000/docs> (`SWAGGER_ENABLED=true`; never in production)
+- Dev accounts (shared password, one per app state) and what the seed creates:
+  [`prisma/seed/README.md`](prisma/seed/README.md). They're also listed in Swagger.
 
 ## Scripts
 
-| Command                                        | What it does                                                                |
-| ---------------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm start:dev`                               | API in watch mode                                                           |
-| `pnpm build` / `pnpm start:prod`               | Compile to `dist/` / run the build                                          |
-| `pnpm lint` · `pnpm format` · `pnpm typecheck` | ESLint · Prettier · TypeScript                                              |
-| `pnpm test` / `pnpm test:cov`                  | Unit tests (gate: 90% lines, 85% branches)                                  |
-| `pnpm test:e2e`                                | End-to-end tests against the test DB (`TEST_DATABASE_URL`)                  |
-| `pnpm run ci`                                  | Lint, format, typecheck, build, unit tests with coverage (same order as CI) |
-| `pnpm openapi:generate`                        | Build and write `openapi.json`                                              |
-| `pnpm prisma:migrate` · `pnpm prisma studio`   | Migrations · browse the DB                                                  |
-| `pnpm db:seed` / `pnpm db:reset`               | Seed (safe to rerun) / wipe, migrate and seed. See `prisma/seed/README.md`  |
+| Command                                        | What it does                                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `pnpm start:dev`                               | API in watch mode                                                                           |
+| `pnpm build` / `pnpm start:prod`               | Compile to `dist/` / run the build                                                          |
+| `pnpm lint` · `pnpm format` · `pnpm typecheck` | ESLint · Prettier · TypeScript                                                              |
+| `pnpm test` / `pnpm test:cov`                  | Unit tests (gate: 90% lines, 85% branches)                                                  |
+| `pnpm test:e2e`                                | End-to-end tests against the test DB (`TEST_DATABASE_URL`)                                  |
+| `pnpm run ci`                                  | Lint, format, typecheck, build, unit tests with coverage, kill-switch tests                 |
+| `pnpm test:ops`                                | Billing kill switch tests (`ops/billing-kill-switch`, `node --test`)                        |
+| `pnpm openapi:generate`                        | Build and write `openapi.json`                                                              |
+| `pnpm prisma:migrate` · `pnpm prisma studio`   | Migrations · browse the DB                                                                  |
+| `pnpm db:seed` / `pnpm db:reset`               | Seed (safe to rerun) / wipe, migrate and seed. See [the seed README](prisma/seed/README.md) |
 
 ## Configuration
 
