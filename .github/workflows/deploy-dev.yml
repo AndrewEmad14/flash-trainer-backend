@@ -36,6 +36,9 @@ env:
   WIF_PROVIDER: projects/94318044261/locations/global/workloadIdentityPools/github/providers/flash-trainer-backend
   DEPLOY_SA: flash-trainer-deploy@flash-trainer-dev.iam.gserviceaccount.com
   RUNTIME_SA: flash-trainer-run@flash-trainer-dev.iam.gserviceaccount.com
+  # Real email (owner, 2026-12-20): a Gmail account used only for this, App Password in Secret
+  # Manager (SMTP_PASS). The address is public anyway: it's the sender of every email.
+  MAIL_SENDER: cohort.hub.egypt@gmail.com
 
 jobs:
   deploy:
@@ -97,6 +100,8 @@ jobs:
           pnpm prisma:deploy
           pnpm db:seed
 
+      # Emails are really sent through Gmail (SMTP over TLS on 465; port 25 is blocked on Google
+      # Cloud). A failed send is logged and never fails the request (research R12).
       # TRUST_PROXY_HOPS=1: Cloud Run has one proxy (Google's front end) in front of the app.
       # Measured 2026-12-20 with the README test: with 0 every caller shared one rate-limit counter;
       # with 1, forged X-Forwarded-For values were ignored and each network had its own counter.
@@ -112,8 +117,8 @@ jobs:
             --cpu=1 \
             --memory=512Mi \
             --cpu-throttling \
-            --set-env-vars="NODE_ENV=development,SWAGGER_ENABLED=true,MAIL_DRIVER=console,EMAIL_DNS_CHECK=true,TRUST_PROXY_HOPS=1,LOG_LEVEL=info,APP_LINK_BASE_URL=$URL/api/v1/links,APP_DEEP_LINK_SCHEME=flashtrainer,CORS_ORIGINS=$URL" \
-            --set-secrets="DATABASE_URL=DATABASE_URL:latest,JWT_ACCESS_SECRET=JWT_ACCESS_SECRET:latest,JWT_EMAIL_SECRET=JWT_EMAIL_SECRET:latest" \
+            --set-env-vars="NODE_ENV=development,SWAGGER_ENABLED=true,MAIL_DRIVER=smtp,SMTP_HOST=smtp.gmail.com,SMTP_PORT=465,SMTP_SECURE=true,SMTP_USER=$MAIL_SENDER,MAIL_FROM=Flash Trainer <$MAIL_SENDER>,EMAIL_DNS_CHECK=true,TRUST_PROXY_HOPS=1,LOG_LEVEL=info,APP_LINK_BASE_URL=$URL/api/v1/links,APP_DEEP_LINK_SCHEME=flashtrainer,CORS_ORIGINS=$URL" \
+            --set-secrets="DATABASE_URL=DATABASE_URL:latest,JWT_ACCESS_SECRET=JWT_ACCESS_SECRET:latest,JWT_EMAIL_SECRET=JWT_EMAIL_SECRET:latest,SMTP_PASS=SMTP_PASS:latest" \
             --quiet
           echo "URL=$URL" >> "$GITHUB_ENV"
 

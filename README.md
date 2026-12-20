@@ -99,8 +99,7 @@ the `pnpm start:dev` terminal.
 ## Dev server
 
 A **non-official** server for the Flutter app to talk to while developing: fake data, the
-public dev passwords from `prisma/seed/README.md`, emails logged instead of sent, Swagger on.
-Never put real data on it.
+public dev passwords from `prisma/seed/README.md`, Swagger on. Never put real data on it.
 
 - **URL:** https://flash-trainer-dev-api-94318044261.europe-west1.run.app · API under
   `/api/v1` · Swagger at
@@ -113,6 +112,14 @@ Never put real data on it.
 - **Hosting:** Google Cloud Run (project `flash-trainer-dev`, region `europe-west1`, Belgium)
   and a free Neon Postgres project in Frankfurt (`aws-eu-central-1`). Neon has no Google Cloud
   region, so the two can't share one; the database round trip is about 13 ms.
+- **Email is really sent**, from `cohort.hub.egypt@gmail.com` (a Gmail account used only for
+  this) through Gmail's SMTP, so verification and reset links arrive in the inbox (check spam:
+  it's a new sender). Gmail allows about 500 emails a day; past that, or if the account is
+  flagged for spam, sending pauses. A failed send is logged and the request still succeeds, so
+  a tester can ask for a new link. Anyone can register any address on this public server, so
+  strangers could be sent verification emails; that risk is accepted (owner, 2026-12-20). If it
+  happens, revoke the App Password (that account → Security → App passwords) and the server
+  stops sending at once.
 
 ### How deploys work
 
@@ -152,7 +159,7 @@ during it, and when it ends everything stops unless the account is upgraded.
 | Cloud Run                          | 0 to **1** instance, 1 vCPU, 512 MiB         | 180,000 vCPU-s, 360,000 GiB-s, 2M requests      |
 |                                    | Request-based billing (`--cpu-throttling`)   | Only time spent handling requests counts        |
 | Artifact Registry                  | Keeps the **last 2** images (cleanup policy) | 0.5 GB (~124 MB per image)                      |
-| Secret Manager                     | 3 secrets, 1 version each                    | 6 active versions, 10,000 reads                 |
+| Secret Manager                     | 4 secrets, 1 version each                    | 6 active versions, 10,000 reads                 |
 | Vulnerability scanning             | **Off** ($0.26 per image)                    | CI's `pnpm audit` covers dependencies           |
 | Budget `flash-trainer-dev monthly` | **$1**, emails at 50 / 90 / 100 %            | Counts real charges, so silent during the trial |
 
@@ -172,8 +179,8 @@ No secret value is in this repository or in GitHub.
 | ----------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cloud Run service       | `flash-trainer-dev-api`                                                                                       | Public (`allUsers` → Cloud Run Invoker, set by hand); the API's own sign-in protects data                                                                                              |
 | Image repository        | `europe-west1-docker.pkg.dev/flash-trainer-dev/flash-trainer`                                                 |                                                                                                                                                                                        |
-| Secrets                 | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_EMAIL_SECRET` (`europe-west1`)                                      |                                                                                                                                                                                        |
-| Runtime service account | `flash-trainer-run@flash-trainer-dev.iam.gserviceaccount.com`                                                 | Read the 3 secrets. Nothing else                                                                                                                                                       |
+| Secrets                 | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_EMAIL_SECRET`, `SMTP_PASS` (Gmail App Password) (`europe-west1`)    |                                                                                                                                                                                        |
+| Runtime service account | `flash-trainer-run@flash-trainer-dev.iam.gserviceaccount.com`                                                 | Read the 4 secrets. Nothing else                                                                                                                                                       |
 | Deploy service account  | `flash-trainer-deploy@flash-trainer-dev.iam.gserviceaccount.com`                                              | Push images, deploy (Cloud Run Developer), run the service as the runtime account, read `DATABASE_URL` (migrations). Can't read the JWT keys, delete images or make the service public |
 | GitHub login (WIF)      | pool `github`, provider `flash-trainer-backend`                                                               | Lets `deploy-dev.yml` on `release/1.0` of this repository (by numeric repo and owner ID) become the deploy account                                                                     |
 | Kill switch             | function `billing-kill-switch` (`europe-west1`), topic `billing-kill-switch`, account `billing-kill-switch@…` | Project Billing Manager on this project only: can unlink its billing account, nothing else                                                                                             |
@@ -249,6 +256,13 @@ host, `sslmode=verify-full`), straight from the Neon CLI so it never shows on sc
 neon connection-string production --project-id <neon project> --database-name neondb \
   --role-name neondb_owner --ssl verify-full | tr -d '\n' \
   | gcloud secrets versions add DATABASE_URL --data-file=-
+```
+
+For `SMTP_PASS` (a new Gmail App Password), type it into a hidden prompt:
+
+```bash
+read -rs "?Gmail App Password: " P; echo
+printf '%s' "$P" | tr -d ' ' | gcloud secrets versions add SMTP_PASS --data-file=-; unset P
 ```
 
 **If the Neon password leaks**, reset it first (the new one is generated by Neon and never

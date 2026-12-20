@@ -94,7 +94,12 @@ describe('.github/workflows/deploy-dev.yml', () => {
   });
 
   it('should take secrets only from Secret Manager, never as plain values', () => {
-    expect(secrets.sort()).toEqual(['DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_EMAIL_SECRET']);
+    expect(secrets.sort()).toEqual([
+      'DATABASE_URL',
+      'JWT_ACCESS_SECRET',
+      'JWT_EMAIL_SECRET',
+      'SMTP_PASS',
+    ]);
     expect(envVars.filter((name) => secrets.includes(name))).toEqual([]);
     expect(workflow.replaceAll('postgresql://build:build@localhost:5432/build', '')).not.toMatch(
       /postgres(ql)?:\/\//,
@@ -105,6 +110,21 @@ describe('.github/workflows/deploy-dev.yml', () => {
     expect(workflow).toContain('NODE_ENV=development,');
     expect(workflow).toContain('SWAGGER_ENABLED=true,');
     expect(workflow).not.toMatch(/NODE_ENV=production/);
+  });
+
+  it('should send real email through Gmail with every SMTP setting the app requires', () => {
+    expect(workflow).toContain('MAIL_DRIVER=smtp,');
+    expect(workflow).toContain('SMTP_HOST=smtp.gmail.com,SMTP_PORT=465,SMTP_SECURE=true,');
+    const smtpSettings = [...conditional].filter((name) => name.startsWith('SMTP_'));
+    expect(smtpSettings.sort()).toEqual([
+      'SMTP_HOST',
+      'SMTP_PASS',
+      'SMTP_PORT',
+      'SMTP_SECURE',
+      'SMTP_USER',
+    ]);
+    expect(smtpSettings.filter((name) => ![...envVars, ...secrets].includes(name))).toEqual([]);
+    expect(envVars).toContain('MAIL_FROM');
   });
 
   it('should trust exactly the one proxy measured on Cloud Run (research D8)', () => {
