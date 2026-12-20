@@ -97,6 +97,9 @@ jobs:
           pnpm prisma:deploy
           pnpm db:seed
 
+      # TRUST_PROXY_HOPS=1: Cloud Run has one proxy (Google's front end) in front of the app.
+      # Measured 2026-12-20 with the README test: with 0 every caller shared one rate-limit counter;
+      # with 1, forged X-Forwarded-For values were ignored and each network had its own counter.
       - name: Deploy to Cloud Run
         run: |
           URL="https://$SERVICE-$PROJECT_NUMBER.$REGION.run.app"
@@ -109,7 +112,7 @@ jobs:
             --cpu=1 \
             --memory=512Mi \
             --cpu-throttling \
-            --set-env-vars="NODE_ENV=development,SWAGGER_ENABLED=true,MAIL_DRIVER=console,EMAIL_DNS_CHECK=true,TRUST_PROXY_HOPS=0,LOG_LEVEL=info,APP_LINK_BASE_URL=$URL/api/v1/links,APP_DEEP_LINK_SCHEME=flashtrainer,CORS_ORIGINS=$URL" \
+            --set-env-vars="NODE_ENV=development,SWAGGER_ENABLED=true,MAIL_DRIVER=console,EMAIL_DNS_CHECK=true,TRUST_PROXY_HOPS=1,LOG_LEVEL=info,APP_LINK_BASE_URL=$URL/api/v1/links,APP_DEEP_LINK_SCHEME=flashtrainer,CORS_ORIGINS=$URL" \
             --set-secrets="DATABASE_URL=DATABASE_URL:latest,JWT_ACCESS_SECRET=JWT_ACCESS_SECRET:latest,JWT_EMAIL_SECRET=JWT_EMAIL_SECRET:latest" \
             --quiet
           echo "URL=$URL" >> "$GITHUB_ENV"

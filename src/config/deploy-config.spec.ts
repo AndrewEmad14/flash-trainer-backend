@@ -107,6 +107,10 @@ describe('.github/workflows/deploy-dev.yml', () => {
     expect(workflow).not.toMatch(/NODE_ENV=production/);
   });
 
+  it('should trust exactly the one proxy measured on Cloud Run (research D8)', () => {
+    expect(workflow).toContain('TRUST_PROXY_HOPS=1,');
+  });
+
   it('should keep the cost limits: 0 to 1 instances, 1 vCPU, 512 MiB, request-based billing', () => {
     for (const flag of [
       '--min-instances=0',
