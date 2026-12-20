@@ -17,6 +17,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
+    "test:ops": "node --test ops/billing-kill-switch/",
     "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning ./node_modules/jest/bin/jest.js",
     "test:cov": "node --experimental-vm-modules --disable-warning=ExperimentalWarning ./node_modules/jest/bin/jest.js --coverage --ci",
     "test:e2e": "node --experimental-vm-modules --disable-warning=ExperimentalWarning ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json --ci",
@@ -26,7 +27,7 @@
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force && prisma db seed",
     "openapi:generate": "pnpm build && node dist/openapi.js",
-    "ci": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm build && pnpm test:cov",
+    "ci": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm build && pnpm test:cov && pnpm test:ops",
     "prepare": "husky"
   },
   "dependencies": {

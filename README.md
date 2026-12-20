@@ -151,8 +151,7 @@ during it, and when it ends everything stops unless the account is upgraded.
 | Vulnerability scanning             | **Off** ($0.26 per image)                    | CI's `pnpm audit` covers dependencies           |
 | Budget `flash-trainer-dev monthly` | **$1**, emails at 50 / 90 / 100 %            | Counts real charges, so silent during the trial |
 
-A budget only warns; it never stops anything. The automatic **kill switch** (billing turned off
-when the budget is passed) is task 003 T037.
+A budget only warns. What actually stops spending is the **billing kill switch** below.
 
 Pricing: [Cloud Run](https://cloud.google.com/run/pricing) ·
 [regions and tiers](https://cloud.google.com/run/docs/locations) ·
@@ -164,14 +163,64 @@ Pricing: [Cloud Run](https://cloud.google.com/run/pricing) ·
 
 No secret value is in this repository or in GitHub.
 
-| What                    | Name                                                                     | Can do                                                                                                                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cloud Run service       | `flash-trainer-dev-api`                                                  | Public (`allUsers` → Cloud Run Invoker, set by hand); the API's own sign-in protects data                                                                                              |
-| Image repository        | `europe-west1-docker.pkg.dev/flash-trainer-dev/flash-trainer`            |                                                                                                                                                                                        |
-| Secrets                 | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_EMAIL_SECRET` (`europe-west1`) |                                                                                                                                                                                        |
-| Runtime service account | `flash-trainer-run@flash-trainer-dev.iam.gserviceaccount.com`            | Read the 3 secrets. Nothing else                                                                                                                                                       |
-| Deploy service account  | `flash-trainer-deploy@flash-trainer-dev.iam.gserviceaccount.com`         | Push images, deploy (Cloud Run Developer), run the service as the runtime account, read `DATABASE_URL` (migrations). Can't read the JWT keys, delete images or make the service public |
-| GitHub login (WIF)      | pool `github`, provider `flash-trainer-backend`                          | Lets `deploy-dev.yml` on `release/1.0` of this repository (by numeric repo and owner ID) become the deploy account                                                                     |
+| What                    | Name                                                                                                          | Can do                                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloud Run service       | `flash-trainer-dev-api`                                                                                       | Public (`allUsers` → Cloud Run Invoker, set by hand); the API's own sign-in protects data                                                                                              |
+| Image repository        | `europe-west1-docker.pkg.dev/flash-trainer-dev/flash-trainer`                                                 |                                                                                                                                                                                        |
+| Secrets                 | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_EMAIL_SECRET` (`europe-west1`)                                      |                                                                                                                                                                                        |
+| Runtime service account | `flash-trainer-run@flash-trainer-dev.iam.gserviceaccount.com`                                                 | Read the 3 secrets. Nothing else                                                                                                                                                       |
+| Deploy service account  | `flash-trainer-deploy@flash-trainer-dev.iam.gserviceaccount.com`                                              | Push images, deploy (Cloud Run Developer), run the service as the runtime account, read `DATABASE_URL` (migrations). Can't read the JWT keys, delete images or make the service public |
+| GitHub login (WIF)      | pool `github`, provider `flash-trainer-backend`                                                               | Lets `deploy-dev.yml` on `release/1.0` of this repository (by numeric repo and owner ID) become the deploy account                                                                     |
+| Kill switch             | function `billing-kill-switch` (`europe-west1`), topic `billing-kill-switch`, account `billing-kill-switch@…` | Project Billing Manager on this project only: can unlink its billing account, nothing else                                                                                             |
+
+### Billing kill switch
+
+If the month's cost ever passes the $1 budget, billing is turned **off** for the project, which
+stops everything in it (Google's
+[Disable billing with notifications](https://cloud.google.com/billing/docs/how-to/disable-billing-with-notifications)).
+The Neon database is outside Google and is unaffected.
+
+```
+budget "flash-trainer-dev monthly" ──(several times a day: cost so far)──► topic billing-kill-switch
+  ──► function billing-kill-switch (ops/billing-kill-switch/)
+        cost ≤ budget → log "Under budget, nothing to do"
+        cost > budget → unlink the billing account (kill-switch.js, updateProjectBillingInfo)
+```
+
+- It counts cost **after credits**, so it never fires during the free trial; it guards against
+  real charges once an account is upgraded.
+- Google warns that disabling billing shuts down every resource and that some
+  **might be irretrievably deleted**. Everything here can be rebuilt from this README.
+- `DRY_RUN=true` only checks that it is allowed to disable billing and logs "WOULD disable";
+  only the exact value `DRY_RUN=false` arms it. It is **armed**.
+- Its code is unit-tested (`pnpm test:ops`, also in CI). On 2026-12-20 it was tested in Google in
+  dry-run with a fake under-budget and over-budget message, then armed; the live "disable" was
+  not triggered on purpose.
+
+Check it's healthy (safe: an under-budget message), then read its log:
+
+```bash
+gcloud pubsub topics publish billing-kill-switch \
+  --message='{"budgetDisplayName":"health check","costAmount":0,"budgetAmount":1}'
+gcloud functions logs read billing-kill-switch --region=europe-west1 --limit=10
+```
+
+**Never publish a message with `costAmount` above `budgetAmount`** while it's armed: it would
+really disable billing.
+
+Redeploy after changing its code (from the repository root; use `DRY_RUN=true` to test first):
+
+```bash
+gcloud functions deploy billing-kill-switch --gen2 --region=europe-west1 --runtime=nodejs24 \
+  --source=ops/billing-kill-switch --entry-point=stopBilling --trigger-topic=billing-kill-switch \
+  --service-account=billing-kill-switch@flash-trainer-dev.iam.gserviceaccount.com \
+  --trigger-service-account=billing-kill-switch@flash-trainer-dev.iam.gserviceaccount.com \
+  --set-env-vars=TARGET_PROJECT=flash-trainer-dev,DRY_RUN=false --memory=256Mi --max-instances=1
+```
+
+**If it fired:** find out why first (Billing → Reports), then re-link the project to a billing
+account with `gcloud billing projects link flash-trainer-dev --billing-account=<account ID>`
+and run the deploy workflow. Recreate any secret that was lost ("Rotate a secret").
 
 ### Common changes
 
@@ -273,6 +322,7 @@ src/
     └── mail/    # see src/modules/mail/README.md
 prisma/          # schema + migrations + seed (prisma/seed/README.md)
 Dockerfile       # dev-server image (Cloud Run)
+ops/billing-kill-switch/  # Cloud Run function that turns billing off past the budget
 .github/workflows/  # ci.yml, deploy-dev.yml (dev server), scheduled secret scan
 test/            # e2e suites + helpers
 ```

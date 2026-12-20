@@ -1,0 +1,17 @@
+{
+  "name": "billing-kill-switch",
+  "private": true,
+  "description": "Turns billing off for the dev server's project when its budget is passed (003 T037).",
+  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@google-cloud/billing": "6.3.1",
+    "@google-cloud/functions-framework": "5.0.5",
+    "@google-cloud/resource-manager": "7.3.1"
+  }
+}

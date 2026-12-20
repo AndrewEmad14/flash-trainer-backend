@@ -1,0 +1,4 @@
+# Uploaded by `gcloud functions deploy --source=ops/billing-kill-switch`: only what the function runs.
+.gcloudignore
+node_modules/
+*.test.js

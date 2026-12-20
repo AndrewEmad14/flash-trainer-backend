@@ -71,4 +71,23 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The billing kill switch (003 T037) is a separate Cloud Run function: plain CommonJS
+    // JavaScript, outside the app's TypeScript project, tested with `node --test`.
+    files: ['ops/**/*.js'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      ...tseslint.configs.disableTypeChecked.languageOptions,
+      sourceType: 'commonjs',
+      globals: { ...globals.node },
+    },
+    rules: {
+      ...tseslint.configs.disableTypeChecked.rules,
+      '@typescript-eslint/no-require-imports': 'off',
+      // Cloud Logging reads the function's JSON log lines from stdout.
+      'no-console': 'off',
+      // `test` comes from node:test here; the repo-wide Jest globals also define it.
+      'no-redeclare': ['error', { builtinGlobals: false }],
+    },
+  },
 );
