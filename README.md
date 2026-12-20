@@ -99,48 +99,154 @@ A **non-official** server for the Flutter app to talk to while developing: fake 
 public dev passwords from `prisma/seed/README.md`, emails logged instead of sent, Swagger on.
 Never put real data on it.
 
-> **Being moved to Google Cloud Run** (003, decided 2026-12-15). Hosting, deploys, costs and the
-> one-time setup will be documented here once it runs. The database is a free **Neon** Postgres
-> project in Frankfurt.
+- **URL:** https://flash-trainer-dev-api-94318044261.europe-west1.run.app · API under
+  `/api/v1` · Swagger at
+  [`/docs`](https://flash-trainer-dev-api-94318044261.europe-west1.run.app/docs) (dev accounts
+  at the end of the description and as examples on `POST /auth/login`).
+- **Sleeps when idle** (0 instances). The first request after a quiet spell wakes it in a few
+  seconds; the Neon database also sleeps and wakes in about a second. Data survives both.
+- **Hosting:** Google Cloud Run (project `flash-trainer-dev`, region `europe-west1`, Belgium)
+  and a free Neon Postgres project in Frankfurt (`aws-eu-central-1`). Neon has no Google Cloud
+  region, so the two can't share one; the database round trip is about 13 ms.
 
-- **URL:** _set after the first deploy_ · Swagger at `/docs` (dev accounts at the end of the
-  description and as examples on `POST /auth/login`).
-- Migrations and the seed run **once per deploy**, never when the server wakes up. Every deploy
-  restores the dev accounts (`prisma/seed/README.md`, "Running it again"); other data, like
-  accounts you registered, stays.
+### How deploys work
+
+Every push to `release/1.0` whose CI passes is deployed by
+[`.github/workflows/deploy-dev.yml`](.github/workflows/deploy-dev.yml). It can also be run by
+hand: **Actions → Deploy dev server → Run workflow** (on `release/1.0`).
+
+```
+CI green on a push to release/1.0
+  → log in to Google (Workload Identity Federation: no stored key)
+  → build the image (Dockerfile) and push it to Artifact Registry
+  → prisma migrate deploy + seed, against Neon (once per deploy)
+  → gcloud run deploy (switch traffic to the new image)
+  → health check
+```
+
+- A broken build never touches the database, and if any step fails, **the previous version
+  keeps serving**. The reason is in the run's log in the Actions tab; the app's own logs are in
+  [Cloud Run → flash-trainer-dev-api → Logs](https://console.cloud.google.com/run/detail/europe-west1/flash-trainer-dev-api/logs?project=flash-trainer-dev).
+- Migrations and the seed never run when the server wakes up. Every deploy restores the dev
+  accounts (`prisma/seed/README.md`, "Running it again"); other data, like accounts you
+  registered, stays.
+- Only this workflow file, in this repository, on `release/1.0`, can log in to Google (the
+  Workload Identity Federation condition below). Forks and pull requests can't deploy, and the
+  workflow also refuses CI runs that weren't a push to `release/1.0`.
+- Settings live in the workflow's `--set-env-vars` (plain values) and `--set-secrets` (Secret
+  Manager). `src/config/deploy-config.spec.ts` checks them against `env.validation.ts`, and
+  checks the cost limits below, so a typo fails CI instead of the deploy.
+
+### Costs and limits
+
+Set up to cost **$0**. Google's Free Trial ($300) runs until **2027-03-16**; nothing is charged
+during it, and when it ends everything stops unless the account is upgraded.
+
+| Resource                           | Setting                                      | Free allowance (per month)                      |
+| ---------------------------------- | -------------------------------------------- | ----------------------------------------------- |
+| Cloud Run                          | 0 to **1** instance, 1 vCPU, 512 MiB         | 180,000 vCPU-s, 360,000 GiB-s, 2M requests      |
+|                                    | Request-based billing (`--cpu-throttling`)   | Only time spent handling requests counts        |
+| Artifact Registry                  | Keeps the **last 2** images (cleanup policy) | 0.5 GB (~124 MB per image)                      |
+| Secret Manager                     | 3 secrets, 1 version each                    | 6 active versions, 10,000 reads                 |
+| Vulnerability scanning             | **Off** ($0.26 per image)                    | CI's `pnpm audit` covers dependencies           |
+| Budget `flash-trainer-dev monthly` | **$1**, emails at 50 / 90 / 100 %            | Counts real charges, so silent during the trial |
+
+A budget only warns; it never stops anything. The automatic **kill switch** (billing turned off
+when the budget is passed) is task 003 T037.
+
+Pricing: [Cloud Run](https://cloud.google.com/run/pricing) ·
+[regions and tiers](https://cloud.google.com/run/docs/locations) ·
+[Artifact Registry](https://cloud.google.com/artifact-registry/pricing) ·
+[Secret Manager](https://cloud.google.com/secret-manager/pricing). `europe-west1` is a Tier 1
+(cheapest) region; list regions with `gcloud run regions list`.
+
+### What exists in Google Cloud
+
+No secret value is in this repository or in GitHub.
+
+| What                    | Name                                                                     | Can do                                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloud Run service       | `flash-trainer-dev-api`                                                  | Public (`allUsers` → Cloud Run Invoker, set by hand); the API's own sign-in protects data                                                                                              |
+| Image repository        | `europe-west1-docker.pkg.dev/flash-trainer-dev/flash-trainer`            |                                                                                                                                                                                        |
+| Secrets                 | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_EMAIL_SECRET` (`europe-west1`) |                                                                                                                                                                                        |
+| Runtime service account | `flash-trainer-run@flash-trainer-dev.iam.gserviceaccount.com`            | Read the 3 secrets. Nothing else                                                                                                                                                       |
+| Deploy service account  | `flash-trainer-deploy@flash-trainer-dev.iam.gserviceaccount.com`         | Push images, deploy (Cloud Run Developer), run the service as the runtime account, read `DATABASE_URL` (migrations). Can't read the JWT keys, delete images or make the service public |
+| GitHub login (WIF)      | pool `github`, provider `flash-trainer-backend`                          | Lets `deploy-dev.yml` on `release/1.0` of this repository (by numeric repo and owner ID) become the deploy account                                                                     |
+
+### Common changes
+
+Run these with `gcloud` logged in as the project owner (`gcloud auth login`, then
+`gcloud config set project flash-trainer-dev`).
+
+**Rotate a secret** (e.g. a leaked JWT key, or a new Neon password). Add a version, deploy, then
+destroy the old one: old versions still count towards the 6 free ones.
+
+```bash
+openssl rand -base64 48 | tr -d '\n' | gcloud secrets versions add JWT_ACCESS_SECRET --data-file=-
+# Actions → Deploy dev server → Run workflow, then:
+gcloud secrets versions list JWT_ACCESS_SECRET
+gcloud secrets versions destroy 1 --secret=JWT_ACCESS_SECRET
+```
+
+For `DATABASE_URL`, pipe Neon's **direct** connection string instead (no `-pooler` in the
+host, `sslmode=verify-full`), straight from the Neon CLI so it never shows on screen:
+
+```bash
+neon connection-string production --project-id <neon project> --database-name neondb \
+  --role-name neondb_owner --ssl verify-full | tr -d '\n' \
+  | gcloud secrets versions add DATABASE_URL --data-file=-
+```
+
+**Deploy from a new release branch** (e.g. `release/2.0`): change `branches:` and the
+`head_branch` check in `deploy-dev.yml`, and the branch in Google's login condition:
+
+```bash
+gcloud iam workload-identity-pools providers update-oidc flash-trainer-backend \
+  --location=global --workload-identity-pool=github \
+  --attribute-condition="assertion.repository_id == '1472404523' && assertion.repository_owner_id == '71901005' && assertion.ref == 'refs/heads/release/2.0' && assertion.workflow_ref.contains('/.github/workflows/deploy-dev.yml@')"
+```
 
 ### Measuring `TRUST_PROXY_HOPS`
 
-The host's proxies sit in front of the app, so the number of proxies to trust is set by
-experiment: a wrong value either makes every tester share one rate limit (too low) or lets
-anyone fake their IP (too high). For each candidate, starting at `1`: deploy with that
-`TRUST_PROXY_HOPS`, wait a minute, then:
+The number of proxies in front of the app decides which IP the rate limits see: too low and
+every tester shares one limit, too high and anyone can fake their IP. On Cloud Run it is **1**
+(measured 2026-12-20, research D8). Remeasure if the hosting changes.
+
+The test reads the server's rate-limit counter (`x-ratelimit-remaining`, 10 sign-in attempts
+per minute) from two networks within the same minute, so it doesn't depend on hitting a 429:
 
 ```bash
-URL=https://<service URL>/api/v1/auth/login
-# A. From your laptop: 11 failed sign-ins, each forging a different X-Forwarded-For.
-for i in $(seq 1 11); do
-  curl -s -o /dev/null -w "%{http_code} " -X POST "$URL" -H 'content-type: application/json' \
+URL=https://flash-trainer-dev-api-94318044261.europe-west1.run.app/api/v1/auth/login
+# A. From your laptop: 5 failed sign-ins, each forging a different X-Forwarded-For.
+for i in 1 2 3 4 5; do
+  curl -s -D - -o /dev/null -X POST "$URL" -H 'content-type: application/json' \
     -H "X-Forwarded-For: 203.0.113.$i" \
-    -d "{\"identifier\":\"ghost$i@example.com\",\"password\":\"Wrong123\",\"deviceName\":\"hops\"}"
-done; echo
-# B. Right after, the same request once from a phone on mobile data (another network).
+    -d "{\"identifier\":\"ghost$i@example.com\",\"password\":\"Wrong123\",\"deviceName\":\"hops\"}" \
+    | grep -i x-ratelimit-remaining
+done; date -u +%T
+# B. In the same minute, once from another network (Google Cloud Shell works):
+date -u +%T; curl -s -D - -o /dev/null -X POST "$URL" -H 'content-type: application/json' \
+  -d '{"identifier":"ghost-b@example.com","password":"Wrong123","deviceName":"hops-b"}' \
+  | grep -i x-ratelimit-remaining
 ```
 
-| A (11th request) | B   | Meaning                                                     |
-| ---------------- | --- | ----------------------------------------------------------- |
-| `429`            | 401 | ✅ Correct: forged values ignored, each network has a limit |
-| `401`            | —   | Too high: the forged value is being read. Lower it          |
-| `429`            | 429 | Too low: everyone shares one limit. Raise it                |
+| A           | B   | Meaning                                                               |
+| ----------- | --- | --------------------------------------------------------------------- |
+| `9 8 7 6 5` | `9` | ✅ Correct: forged values ignored, and each network has its own count |
+| `9 9 9 9 9` | —   | Too high: the forged value is believed. Lower it                      |
+| `9 8 7 6 5` | `4` | Too low: everyone shares one count. Raise it                          |
 
-Remeasure if the app moves to another host.
+To try a value without a deploy:
+`gcloud run services update flash-trainer-dev-api --region=europe-west1 --update-env-vars=TRUST_PROXY_HOPS=<n>`.
+Then put the value that passes in `deploy-dev.yml` (the next deploy would overwrite it).
 
 ### If the database is lost
 
 1. In Neon, create a new free project in Frankfurt (or reset the branch).
-2. Put its **direct** connection string (no `-pooler` in the host) in the server's
-   `DATABASE_URL` ([Neon: Prisma](https://neon.com/docs/guides/prisma)).
-3. Redeploy. The deploy migrates and seeds, so the dev accounts are back.
+2. Store its **direct** connection string as a new `DATABASE_URL` version ("Rotate a secret"
+   above; [Neon: Prisma](https://neon.com/docs/guides/prisma)).
+3. Run the deploy (Actions → Deploy dev server → Run workflow). It migrates and seeds, so the
+   dev accounts are back.
 
 ## API conventions
 
@@ -166,6 +272,8 @@ src/
     ├── users/   # see src/modules/users/README.md
     └── mail/    # see src/modules/mail/README.md
 prisma/          # schema + migrations + seed (prisma/seed/README.md)
+Dockerfile       # dev-server image (Cloud Run)
+.github/workflows/  # ci.yml, deploy-dev.yml (dev server), scheduled secret scan
 test/            # e2e suites + helpers
 ```
 
@@ -180,6 +288,8 @@ test/            # e2e suites + helpers
 - CI (GitHub Actions) runs 9 blocking jobs: secret scan, install, lint/format, typecheck,
   build, unit + coverage, e2e (real Postgres), boot + OpenAPI check (migrate, seed twice,
   start, health: the same steps as a dev-server deploy), dependency audit.
+- After CI passes on a push to `release/1.0`, `deploy-dev.yml` deploys the dev server (see
+  "Dev server").
 
 > Note: `specs/` and `.specify/` are currently git-ignored, so the spec and constitution exist
 > only locally until that changes.
